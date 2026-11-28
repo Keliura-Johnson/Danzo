@@ -814,7 +814,7 @@ export const handler = router({
           limit: 100,
           ...(nextToken ? { nextToken } : {}),
         });
-        items.push(...page.items.filter((p: any) => p.status === 'Live').map((p: any) => ({
+        items.push(...page.items.filter((p: any) => p.status === 'Live' && !p.isDemo && p.sellerId !== 'danzo-demo-seller').map((p: any) => ({
           id: p.id,
           title: p.title,
           description: p.description,
