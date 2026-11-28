@@ -3,10 +3,18 @@ import path from 'node:path';
 
 const site = 'https://danzo.com.ng';
 const apiBase = (process.env.VITE_API_BASE_URL || 'https://api-v2.appdeploy.ai/app/danzo-h68jin').replace(/\/$/, '');
-const response = await fetch(apiBase + '/api/seo/products');
-if (!response.ok) throw new Error('SEO product feed failed: HTTP ' + response.status);
-const payload = await response.json();
-const products = Array.isArray(payload.items) ? payload.items : [];
+let products = [];
+try {
+  const response = await fetch(apiBase + '/api/seo/products', { signal: AbortSignal.timeout(12000) });
+  if (response.ok) {
+    const payload = await response.json();
+    products = Array.isArray(payload.items) ? payload.items : [];
+  } else {
+    console.warn('SEO product feed is not deployed yet (HTTP ' + response.status + '); generating homepage sitemap for this preview.');
+  }
+} catch (error) {
+  console.warn('SEO product feed is not reachable yet; generating homepage sitemap for this preview.');
+}
 const template = await readFile('dist/index.html', 'utf8');
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
