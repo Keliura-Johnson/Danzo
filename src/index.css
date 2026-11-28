@@ -242,6 +242,8 @@ main {
   gap: 15px;
 }
 .product {
+  display: block;
+  text-decoration: none;
   padding: 0;
   border: 1px solid #e1e6e2;
   border-radius: 14px;
