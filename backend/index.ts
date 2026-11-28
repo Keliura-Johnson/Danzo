@@ -804,33 +804,6 @@ export const handler = router({
       });
     },
   ],
-  'GET /api/seo/products': [
-    async () => {
-      const items: any[] = [];
-      let nextToken: string | undefined;
-      let pages = 0;
-      do {
-        const page = await db.list<any>('products', {
-          limit: 100,
-          ...(nextToken ? { nextToken } : {}),
-        });
-        items.push(...page.items.filter((p: any) => p.status === 'Live' && !p.isDemo && p.sellerId !== 'danzo-demo-seller').map((p: any) => ({
-          id: p.id,
-          title: p.title,
-          description: p.description,
-          price: p.price,
-          category: p.category,
-          location: p.location,
-          condition: p.condition,
-          createdAt: p.createdAt,
-          updatedAt: p.updatedAt || p.approvedAt || p.createdAt,
-        })));
-        nextToken = page.nextToken;
-        pages += 1;
-      } while (nextToken && pages < 1000);
-      return json({ items });
-    },
-  ],
   'GET /api/products/:id': [
     async (ctx: any) => {
       const [p] = await db.get<any>('products', [ctx.params.id]);
