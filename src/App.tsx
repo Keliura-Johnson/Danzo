@@ -51,7 +51,7 @@ type Product = {
   rejectionReason?: string;
 };
 const money = (n: number) => '₦' + Number(n || 0).toLocaleString('en-NG');
-const slugify = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+const slugify = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
 const productPath = (p: Product) => '/product/' + encodeURIComponent(p.id) + '/' + slugify(p.title);
 const phone = (v: string) => {
   let n = v.replace(/[^0-9+]/g, '').replace(/^\+/, '');
@@ -271,7 +271,7 @@ function App() {
 
   useEffect(() => {
     if (!authReady) return;
-    const match = window.location.pathname.match(/^\\/product\\/([^/]+)/);
+    const match = window.location.pathname.match(/^\/product\/([^/]+)/);
     if (!match) return;
     let active = true;
     call('GET', '/api/products/' + decodeURIComponent(match[1]))
@@ -282,7 +282,7 @@ function App() {
 
   useEffect(() => {
     const handlePopState = () => {
-      const match = window.location.pathname.match(/^\\/product\\/([^/]+)/);
+      const match = window.location.pathname.match(/^\/product\/([^/]+)/);
       if (match) {
         call('GET', '/api/products/' + decodeURIComponent(match[1]))
           .then(product => { setSelected(product); setPage('detail'); })
@@ -298,7 +298,7 @@ function App() {
 
   useEffect(() => {
     if (!selected) return;
-    const description = (selected.description || 'Discover this listing and connect directly with the seller on Danzo.').replace(/\\s+/g, ' ').slice(0, 300);
+    const description = (selected.description || 'Discover this listing and connect directly with the seller on Danzo.').replace(/\s+/g, ' ').slice(0, 300);
     const title = selected.title + ' — ' + money(selected.price) + ' | Danzo';
     document.title = title;
     const setMeta = (selector: string, attribute: string, value: string) => {
