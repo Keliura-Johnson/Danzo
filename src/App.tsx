@@ -33,6 +33,7 @@ import {
   LayoutDashboard,
 } from 'lucide-react';
 import { DANZO_CONFIG } from '../danzo.config.ts';
+import { NIGERIA_LGA_OPTIONS } from './nigeria-lgas';
 type Product = {
   id: string;
   title: string;
@@ -50,7 +51,19 @@ type Product = {
   seller?: any;
   rejectionReason?: string;
 };
+const matchesLgaLocation = (storedLocation: string, selectedLocation: string) => {
+  if (!selectedLocation) return true;
+  const [lga, state] = selectedLocation.split(' — ');
+  const stored = String(storedLocation || '').trim().toLocaleLowerCase('en-NG');
+  const lgaName = String(lga || '').trim().toLocaleLowerCase('en-NG');
+  const stateName = String(state || '').trim().toLocaleLowerCase('en-NG');
+  if (!stored || !lgaName) return false;
+  if (stored === lgaName || stored === selectedLocation.toLocaleLowerCase('en-NG')) return true;
+  return stored.includes(lgaName) && (!stored.includes(',') || !stateName || stored.includes(stateName));
+};
 const money = (n: number) => '₦' + Number(n || 0).toLocaleString('en-NG');
+const slugify = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
+const productPath = (p: Product) => '/product/' + encodeURIComponent(p.id) + '/' + slugify(p.title);
 const phone = (v: string) => {
   let n = v.replace(/[^0-9+]/g, '').replace(/^\+/, '');
   if (n.startsWith('0')) n = '234' + n.slice(1);
@@ -119,7 +132,7 @@ function App() {
       bankAccountName: '',
     });
   const [page, setPage] = useState(
-      location.pathname === '/admin' ? 'admin' : 'home'
+      location.pathname === '/admin' ? 'admin' : location.pathname.startsWith('/product/') ? 'detail' : 'home'
     ),
     [menu, setMenu] = useState(false),
     [loading, setLoading] = useState(false),
@@ -220,7 +233,7 @@ function App() {
       setUser(firebaseUser);
       try {
         const c = await call('GET', '/api/config');
-        setCfg(c);
+        setCfg({ ...c, locations: [...NIGERIA_LGA_OPTIONS] });
         if (firebaseUser) {
           const m = await call('GET', '/api/me');
           setProfile(m.profile);
@@ -268,6 +281,71 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
+    const match = window.location.pathname.match(/^\/product\/([^/]+)/);
+    if (!match) return;
+    let active = true;
+    call('GET', '/api/products/' + decodeURIComponent(match[1]))
+      .then(product => { if (active) { setSelected(product); setPage('detail'); } })
+      .catch(() => { if (active) { setSelected(null); setPage('home'); history.replaceState({}, '', '/'); } });
+    return () => { active = false; };
+  }, [authReady]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const match = window.location.pathname.match(/^\/product\/([^/]+)/);
+      if (match) {
+        call('GET', '/api/products/' + decodeURIComponent(match[1]))
+          .then(product => { setSelected(product); setPage('detail'); })
+          .catch(() => { setSelected(null); setPage('home'); });
+      } else {
+        setSelected(null);
+        setPage(window.location.pathname === '/admin' ? 'admin' : 'home');
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    const description = (selected.description || 'Discover this listing and connect directly with the seller on Danzo.').replace(/\s+/g, ' ').slice(0, 300);
+    const title = selected.title + ' — ' + money(selected.price) + ' | Danzo';
+    document.title = title;
+    const setMeta = (selector: string, attribute: string, value: string) => {
+      let node = document.querySelector(selector) as HTMLMetaElement | null;
+      if (!node) { node = document.createElement('meta'); document.head.appendChild(node); }
+      node.setAttribute(attribute, value);
+    };
+    setMeta('meta[name="description"]', 'content', description);
+    setMeta('meta[property="og:title"]', 'content', title);
+    setMeta('meta[property="og:description"]', 'content', description);
+    setMeta('meta[property="og:url"]', 'content', window.location.href);
+    let canonical = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+    canonical.href = window.location.href;
+    const structured = {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name: selected.title,
+      description,
+      sku: selected.id,
+      category: selected.category,
+      offers: {
+        '@type': 'Offer',
+        priceCurrency: 'NGN',
+        price: Number(selected.price || 0),
+        availability: 'https://schema.org/InStock',
+        url: window.location.href
+      }
+    };
+    let jsonLd = document.getElementById('danzo-product-jsonld');
+    if (!jsonLd) { jsonLd = document.createElement('script'); jsonLd.id = 'danzo-product-jsonld'; jsonLd.type = 'application/ld+json'; document.head.appendChild(jsonLd); }
+    jsonLd.textContent = JSON.stringify(structured);
+    return () => { document.title = 'Danzo — Buy and Sell Across Nigeria'; };
+  }, [selected]);
+
+  useEffect(() => {
     if (page === 'home' || page === 'search') load();
   }, [page]);
   const results = useMemo(
@@ -280,7 +358,7 @@ function App() {
                 .toLowerCase()
                 .includes(query.toLowerCase())) &&
             (!cat || p.category === cat) &&
-            (!loc || p.location === loc) &&
+            (!loc || matchesLgaLocation(p.location, loc)) &&
             (!min || p.price >= Number(min)) &&
             (!max || p.price <= Number(max))
         )
@@ -298,8 +376,7 @@ function App() {
     setSelected(null);
     setMenu(false);
     window.scrollTo(0, 0);
-    if (p === 'admin') history.pushState({}, '', '/admin');
-    else if (location.pathname === '/admin') history.pushState({}, '', '/');
+    history.pushState({}, '', p === 'admin' ? '/admin' : '/');
   };
   const login = async () => {
     setLoading(true);
@@ -459,6 +536,7 @@ function App() {
       const d = await call('GET', '/api/products/' + p.id);
       setSelected(d);
       setPage('detail');
+      history.pushState({}, '', productPath(d));
       window.scrollTo(0, 0);
     } catch (e: any) {
       notify(e.message);
@@ -693,7 +771,7 @@ function App() {
     e.target.value = '';
   };
   const Card = ({ p }: any) => (
-    <button className="product" onClick={() => open(p)}>
+    <a className="product" href={productPath(p)} onClick={e => { e.preventDefault(); open(p); }}>
       <div className="photo">
         {p.images?.[0] ? (
           <img loading="lazy" src={p.images[0]} alt={p.title} />
@@ -711,7 +789,7 @@ function App() {
         </small>
         <small>{new Date(p.createdAt).toLocaleDateString()}</small>
       </div>
-    </button>
+    </a>
   );
   if (!authReady)
     return (
