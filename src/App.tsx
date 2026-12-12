@@ -54,7 +54,7 @@ type Product = {
 const normalizeFilterText = (value: unknown) =>
   String(value ?? '')
     .normalize('NFKD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('en-NG')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
@@ -779,8 +779,8 @@ function App() {
         notify('Exactly two product photos are required.');
         return;
       }
-      if (fs.some(f => f.size > 5 * 1024 * 1024)) {
-        notify('Each image must be 5MB or less.');
+      if (fs.some(f => f.size > 10 * 1024 * 1024)) {
+        notify('Each image must be 10MB or less before automatic compression.');
         return;
       }
       setListing({ ...listing, images: [...listing.images, ...fs] });
