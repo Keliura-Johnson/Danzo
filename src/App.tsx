@@ -51,15 +51,26 @@ type Product = {
   seller?: any;
   rejectionReason?: string;
 };
+const normalizeFilterText = (value: unknown) =>
+  String(value ?? '')
+    .normalize('NFKD')
+    .replace(/[\\u0300-\\u036f]/g, '')
+    .toLocaleLowerCase('en-NG')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
 const matchesLgaLocation = (storedLocation: string, selectedLocation: string) => {
   if (!selectedLocation) return true;
   const [lga, state] = selectedLocation.split(' — ');
-  const stored = String(storedLocation || '').trim().toLocaleLowerCase('en-NG');
-  const lgaName = String(lga || '').trim().toLocaleLowerCase('en-NG');
-  const stateName = String(state || '').trim().toLocaleLowerCase('en-NG');
+  const stored = normalizeFilterText(storedLocation);
+  const lgaName = normalizeFilterText(lga);
+  const stateName = normalizeFilterText(state);
   if (!stored || !lgaName) return false;
-  if (stored === lgaName || stored === selectedLocation.toLocaleLowerCase('en-NG')) return true;
-  return stored.includes(lgaName) && (!stored.includes(',') || !stateName || stored.includes(stateName));
+  const hasLga = (' ' + stored + ' ').includes(' ' + lgaName + ' ');
+  const hasState = !stateName || (' ' + stored + ' ').includes(' ' + stateName + ' ');
+  // Match the selected LGA when the listing includes it; if the listing only
+  // records a broader location, don't accidentally show every LGA in that state.
+  return hasLga && hasState;
 };
 const money = (n: number) => '₦' + Number(n || 0).toLocaleString('en-NG');
 const slugify = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
@@ -72,8 +83,12 @@ const phone = (v: string) => {
 };
 const compress = (f: File) =>
   new Promise<any>((resolve, reject) => {
-    if (f.size > 5 * 1024 * 1024) {
-      reject(new Error('Each image must be 5MB or less.'));
+    if (!f.type.startsWith('image/')) {
+      reject(new Error('Please choose an image file.'));
+      return;
+    }
+    if (f.size > 10 * 1024 * 1024) {
+      reject(new Error('Each image must be 10MB or less before compression.'));
       return;
     }
     const rd = new FileReader();
@@ -82,18 +97,25 @@ const compress = (f: File) =>
       const im = new Image();
       im.onerror = () => reject(new Error('Invalid image.'));
       im.onload = () => {
-        const sc = Math.min(1, 1400 / Math.max(im.width, im.height)),
-          c = document.createElement('canvas');
-        c.width = Math.round(im.width * sc);
-        c.height = Math.round(im.height * sc);
+        // Resize before upload so large phone photos use less storage and bandwidth.
+        const sc = Math.min(1, 1280 / Math.max(im.width, im.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(im.width * sc));
+        c.height = Math.max(1, Math.round(im.height * sc));
         const ctx = c.getContext('2d');
         if (!ctx) {
           reject(new Error('Image processing failed.'));
           return;
         }
         ctx.drawImage(im, 0, 0, c.width, c.height);
+        let quality = 0.72;
+        let encoded = c.toDataURL('image/jpeg', quality);
+        while (encoded.length > 650000 && quality > 0.54) {
+          quality -= 0.06;
+          encoded = c.toDataURL('image/jpeg', quality);
+        }
         resolve({
-          data: c.toDataURL('image/jpeg', 0.78).split(',')[1],
+          data: encoded.split(',')[1],
           contentType: 'image/jpeg',
         });
       };
@@ -348,29 +370,30 @@ function App() {
   useEffect(() => {
     if (page === 'home' || page === 'search') load();
   }, [page]);
-  const results = useMemo(
-    () =>
-      products
-        .filter(
-          p =>
-            (!query ||
-              (p.title + ' ' + p.description)
-                .toLowerCase()
-                .includes(query.toLowerCase())) &&
-            (!cat || p.category === cat) &&
-            (!loc || matchesLgaLocation(p.location, loc)) &&
-            (!min || p.price >= Number(min)) &&
-            (!max || p.price <= Number(max))
-        )
-        .sort((a, b) =>
-          sort === 'low'
-            ? a.price - b.price
-            : sort === 'high'
-              ? b.price - a.price
-              : b.createdAt - a.createdAt
-        ),
-    [products, query, cat, loc, min, max, sort]
-  );
+  const results = useMemo(() => {
+    const term = normalizeFilterText(query);
+    const minimum = min.trim() === '' ? null : Number(min);
+    const maximum = max.trim() === '' ? null : Number(max);
+    return products
+      .filter(p => {
+        const searchable = normalizeFilterText(
+          [p.title, p.description, p.category, p.location, p.condition].join(' ')
+        );
+        const price = Number(p.price);
+        return (
+          (!term || searchable.includes(term)) &&
+          (!cat || normalizeFilterText(p.category) === normalizeFilterText(cat)) &&
+          (!loc || matchesLgaLocation(p.location, loc)) &&
+          (minimum === null || (Number.isFinite(minimum) && price >= minimum)) &&
+          (maximum === null || (Number.isFinite(maximum) && price <= maximum))
+        );
+      })
+      .sort((a, b) => {
+        if (sort === 'low') return Number(a.price) - Number(b.price);
+        if (sort === 'high') return Number(b.price) - Number(a.price);
+        return Number(b.createdAt || 0) - Number(a.createdAt || 0);
+      });
+  }, [products, query, cat, loc, min, max, sort]);
   const nav = (p: string) => {
     setPage(p);
     setSelected(null);
@@ -774,7 +797,7 @@ function App() {
     <a className="product" href={productPath(p)} onClick={e => { e.preventDefault(); open(p); }}>
       <div className="photo">
         {p.images?.[0] ? (
-          <img loading="lazy" src={p.images[0]} alt={p.title} />
+          <img loading="lazy" decoding="async" src={p.images[0]} alt={p.title} />
         ) : (
           <span>{p.isDemo ? '🛍️' : 'Danzo'}</span>
         )}
@@ -1090,7 +1113,7 @@ function App() {
               </div>
             </label>
             <button className="primary full" disabled={loading || !form.email || !password} onClick={passwordLogin}>{loading ? 'Logging in…' : 'Log in'}</button>
-            <button className="link" onClick={resetPassword}>Forgot password?</button>
+            <button className="link auth-forgot" onClick={resetPassword}>Forgot password?</button>
             <p className="muted center auth-divider">or continue with Google</p>
             <button className="outline full google-signin" disabled={loading} onClick={() => googleSignIn('login')}>
               <span className="google-mark" aria-hidden="true">G</span> {loading ? 'Connecting…' : 'Continue with Google'}
@@ -1180,7 +1203,7 @@ function App() {
               <div className="images">
                 {selected.images?.length ? (
                   selected.images.map((x: string) => (
-                    <img src={x} loading="lazy" />
+                    <img src={x} loading="lazy" decoding="async" alt={selected.title} />
                   ))
                 ) : (
                   <div className="no-image">Danzo</div>
@@ -1356,7 +1379,7 @@ function App() {
                     <span><Camera size={18} /> Take a photo now</span>
                     <input className="file-picker-hidden" type="file" accept="image/*" capture="environment" onChange={e => pick(e, 'images')} />
                   </label>
-                  <small>{listing.images.length} of 2 photos selected. {listing.images.length === 2 ? 'Both photos are ready.' : 'Select or take the remaining photo(s).'} Maximum 5MB per photo.</small>
+                  <small>{listing.images.length} of 2 photos selected. {listing.images.length === 2 ? 'Both photos are ready.' : 'Select or take the remaining photo(s).'} Maximum 10MB per photo before automatic compression.</small>
                 </div>}
                 {editingDraftId && <p className="notice">Your two saved product photos will be kept with this draft.</p>}
                 <div className="thumbs">
