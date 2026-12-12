@@ -220,8 +220,22 @@ function App() {
   const load = async () => {
     setLoading(true);
     try {
-      const d = await call('GET', '/api/products');
-      setProducts(d.items || []);
+      // Fetch every public cursor page so client-side search and filters work
+      // across the full catalogue, not only the first page of listings.
+      const all: Product[] = [];
+      let nextToken = '';
+      let pageCount = 0;
+      do {
+        const path = '/api/products' + (nextToken ? '?nextToken=' + encodeURIComponent(nextToken) : '');
+        const d = await call('GET', path);
+        all.push(...(Array.isArray(d.items) ? d.items : []));
+        nextToken = typeof d.nextToken === 'string' ? d.nextToken : '';
+        pageCount += 1;
+        if (pageCount >= 1000 && nextToken) {
+          throw new Error('The marketplace returned too many pages to load safely.');
+        }
+      } while (nextToken);
+      setProducts(all);
     } catch (e: any) {
       notify(e.message);
     } finally {
