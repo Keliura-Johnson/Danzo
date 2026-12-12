@@ -68,9 +68,9 @@ const matchesLgaLocation = (storedLocation: string, selectedLocation: string) =>
   if (!stored || !lgaName) return false;
   const hasLga = (' ' + stored + ' ').includes(' ' + lgaName + ' ');
   const hasState = !stateName || (' ' + stored + ' ').includes(' ' + stateName + ' ');
-  // Match the selected LGA when the listing includes it; if the listing only
-  // records a broader location, don't accidentally show every LGA in that state.
-  return hasLga && hasState;
+  // Some older listings store only the LGA/city, while newer profiles may
+  // include both LGA and state. Don't reject a valid LGA-only location.
+  return hasLga && (!stored.includes(' ') || !stateName || !stored.includes(stateName) || hasState);
 };
 const money = (n: number) => '₦' + Number(n || 0).toLocaleString('en-NG');
 const slugify = (value: string) => value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 80);
