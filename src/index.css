@@ -1644,7 +1644,12 @@ footer > small { display: block; margin-top: 12px; }
   transform: none;
   filter: none;
 }
-.tabs .active,
+.tabs .active {
+  background: #f4b544;
+  color: #2e2618;
+  border-color: #e8a72e;
+  box-shadow: none;
+}
 .desktop-nav button.active {
   background: #08784d;
   color: #fff;
