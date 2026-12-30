@@ -1607,3 +1607,94 @@ footer nav button:hover { color: #08784d; }
   .filters > * { min-width: 0; width: 100%; }
   .filters .outline { grid-column: 1 / -1; }
 }
+
+
+/* Mobile footer compactness and calm, consistent tab states. */
+footer {
+  padding: 28px 22px 24px;
+}
+footer .footer-mark {
+  display: block;
+  width: 124px;
+  height: 38px;
+  object-fit: contain;
+  margin: 0 auto 8px;
+}
+footer > p { margin: 4px 0 12px; }
+footer nav { gap: 8px 14px; }
+footer > small { display: block; margin-top: 12px; }
+.tabs button,
+.desktop-nav button {
+  background: #fff;
+  color: #52645a;
+  border: 1px solid #e5ece7;
+  box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.tabs button:focus,
+.tabs button:focus-visible,
+.desktop-nav button:focus,
+.desktop-nav button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.tabs button:active,
+.desktop-nav button:active {
+  transform: none;
+  filter: none;
+}
+.tabs .active,
+.desktop-nav button.active {
+  background: #08784d;
+  color: #fff;
+  border-color: #08784d;
+  box-shadow: none;
+}
+.tabs button:hover:not(.active),
+.desktop-nav button:hover:not(.active) {
+  background: #fff;
+  color: #08784d;
+  border-color: #d4e3d8;
+}
+.static-content {
+  max-width: 860px;
+  margin: 18px auto 34px;
+  color: #35483c;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.static-content p { margin: 0 0 16px; }
+.static-content h2 {
+  margin: 28px 0 8px;
+  color: #173c29;
+  font-size: 19px;
+  line-height: 1.35;
+  letter-spacing: -.25px;
+}
+.static-content .static-lead {
+  margin: 12px 0 18px;
+  color: #52685a;
+  font-size: 17px;
+  line-height: 1.65;
+}
+.static-content a { color: #08784d; text-decoration: underline; }
+.legal-content h2 { padding-top: 4px; }
+@media (max-width: 620px) {
+  footer {
+    padding: 20px 14px 74px;
+    gap: 5px;
+  }
+  footer .footer-mark {
+    width: 104px;
+    height: 31px;
+    margin-bottom: 4px;
+  }
+  footer > p { margin: 2px 0 8px; font-size: 11px; }
+  footer nav { gap: 5px 10px; margin: 4px 0; }
+  footer nav button { padding: 5px 3px; font-size: 10px; line-height: 1.25; }
+  footer > small { margin-top: 5px; font-size: 10px; }
+  .static-content { font-size: 14px; line-height: 1.75; }
+  .static-content .static-lead { font-size: 15px; }
+  .static-content h2 { margin-top: 22px; font-size: 17px; }
+}
