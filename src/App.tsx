@@ -409,6 +409,27 @@ function App() {
       });
   }, [products, query, cat, loc, min, max, sort]);
   const nav = (p: string) => {
+    if (p === 'sell') {
+      // A normal Sell action always starts with a clean, complete listing form.
+      // Draft-resume and payment-resume flows open the page directly so their
+      // saved draft/payment state is preserved.
+      setListing({
+        title: '',
+        category: cfg.categories?.[0] || 'Phones & Tablets',
+        condition: cfg.conditions?.[0] || 'Used - Good',
+        price: '',
+        description: '',
+        location: profile?.location || 'Yola',
+        alternativePhone: '',
+        negotiable: false,
+        images: [],
+        receipt: null,
+      });
+      setEditingDraftId('');
+      setPaymentDraftId('');
+      setPaymentDraftAmount(0);
+      setResumePaymentUrl('');
+    }
     setPage(p);
     setSelected(null);
     setMenu(false);
@@ -615,7 +636,10 @@ function App() {
     setPaymentDraftId(p.id);
     setPaymentDraftAmount(Math.ceil(Number(p.price) * DANZO_CONFIG.PER_LISTING_PERCENT / 100));
     setResumePaymentUrl(pendingPayment?.authorizationUrl || '');
-    nav('sell');
+    setPage('sell');
+    setSelected(null);
+    setMenu(false);
+    history.pushState({}, '', '/');
     window.scrollTo(0, 0);
   };
   const save = async (p: Product) => {
@@ -678,6 +702,8 @@ function App() {
     try {
       await call('POST', '/api/payments/waiver', { listingId: paymentDraftId });
       setPaymentDraftId('');
+      setEditingDraftId('');
+      setResumePaymentUrl('');
       setListing({ title: '', category: 'Phones & Tablets', condition: 'Used - Good', price: '', description: '', location: profile?.location || 'Yola', alternativePhone: '', negotiable: false, images: [], receipt: null });
       notify('Waiver request pending.');
       nav('my');
@@ -1453,7 +1479,7 @@ function App() {
           <section className="section">
             <small>SELLER SPACE</small>
             <h1>My listings</h1>
-            {payments.map((payment: any) => <article className="my-item payment-record" key={payment.reference}><div><b>{payment.planType === 'month' ? '1-month plan' : payment.planType === 'sixmonth' ? '6-month plan' : payment.planType === 'waiver' ? 'Waiver request' : 'Single listing fee'}</b><small>{payment.paymentStatus === 'paid' ? 'Payment received. Waiting for admin verification.' : payment.paymentStatus === 'pending' ? 'Payment pending' : payment.paymentStatus === 'waiver_requested' ? 'Waiver request pending' : payment.paymentStatus === 'rejected' || payment.paymentStatus === 'waiver_declined' ? 'Rejected: ' + (payment.rejectionReason || 'Please contact Danzo.') : payment.paymentStatus}</small><small>{payment.reference} · {payment.amount ? money(payment.amount) : 'No payment'}</small></div><div>{payment.paymentStatus === 'pending' && <><button className="outline" onClick={() => payment.authorizationUrl && window.location.assign(payment.authorizationUrl)}>Continue payment</button><button className="outline" onClick={() => verifyMyPayment(payment.reference)}>I've paid, check now</button></>}{(payment.paymentStatus === 'rejected' || payment.paymentStatus === 'waiver_declined') && <button className="outline" onClick={() => { setPaymentDraftId(payment.listingId); setPaymentDraftAmount(Number(payment.amount) || 0); nav('sell'); }}>Choose payment options again</button>}</div></article>)}
+            {payments.map((payment: any) => <article className="my-item payment-record" key={payment.reference}><div><b>{payment.planType === 'month' ? '1-month plan' : payment.planType === 'sixmonth' ? '6-month plan' : payment.planType === 'waiver' ? 'Waiver request' : 'Single listing fee'}</b><small>{payment.paymentStatus === 'paid' ? 'Payment received. Waiting for admin verification.' : payment.paymentStatus === 'pending' ? 'Payment pending' : payment.paymentStatus === 'waiver_requested' ? 'Waiver request pending' : payment.paymentStatus === 'rejected' || payment.paymentStatus === 'waiver_declined' ? 'Rejected: ' + (payment.rejectionReason || 'Please contact Danzo.') : payment.paymentStatus}</small><small>{payment.reference} · {payment.amount ? money(payment.amount) : 'No payment'}</small></div><div>{payment.paymentStatus === 'pending' && <><button className="outline" onClick={() => payment.authorizationUrl && window.location.assign(payment.authorizationUrl)}>Continue payment</button><button className="outline" onClick={() => verifyMyPayment(payment.reference)}>I've paid, check now</button></>}{(payment.paymentStatus === 'rejected' || payment.paymentStatus === 'waiver_declined') && <button className="outline" onClick={() => { setPaymentDraftId(payment.listingId); setPaymentDraftAmount(Number(payment.amount) || 0); setPage('sell'); setSelected(null); setMenu(false); history.pushState({}, '', '/'); window.scrollTo(0, 0); }}>Choose payment options again</button>}</div></article>)}
             <div className="my-list">
               {mine.map(p => (
                 <article className="my-item">
@@ -1732,12 +1758,25 @@ function App() {
                 {adminTab === 'dashboard' ? (
                   <>
                   <div className="stats">
-                    {Object.entries(adminData).map(([k, v]) => (
-                      <div>
-                        <small>{k}</small>
-                        <b>{String(v)}</b>
-                      </div>
-                    ))}
+                    {Object.entries(adminData)
+                      .filter(([k]) => k !== 'notifications')
+                      .map(([k, v]) => {
+                        const displayValue = v == null
+                          ? '—'
+                          : Array.isArray(v)
+                            ? `${v.length} items`
+                            : typeof v === 'object'
+                              ? Object.entries(v as Record<string, unknown>)
+                                  .map(([label, item]) => `${label}: ${item == null ? '—' : typeof item === 'object' ? Array.isArray(item) ? `${item.length} items` : 'Details available' : String(item)}`)
+                                  .join(' · ') || 'Details available'
+                              : String(v);
+                        return (
+                          <div key={k}>
+                            <small>{k}</small>
+                            <b>{displayValue}</b>
+                          </div>
+                        );
+                      })}
                   </div>
                   {(adminData.notifications || []).length > 0 && <div className="seller-notifications"><b>Recent listing notifications</b>{(adminData.notifications || []).map((n: any) => <div className="seller-notice" key={n.id}><strong>{n.title}</strong><small>{n.body}</small><button className="link" onClick={() => loadAdmin('products')}>Review listings</button></div>)}</div>}
                   </>
@@ -1935,9 +1974,18 @@ function App() {
               }
             </h1>
             {page === 'about' && (
-              <p>
-                Danzo is a nationwide marketplace that helps buyers across Nigeria connect directly with sellers, discover the products they need, and shop with greater confidence through listing reviews and safety guidance.
-              </p>
+              <div className="static-content">
+                <p className="static-lead">A simpler way to discover products and connect with sellers across Nigeria.</p>
+                <p>Danzo is a nationwide online marketplace created to make it easier for people to discover products offered by sellers in different parts of Nigeria. Whether you are searching for something useful for your home, work, studies or everyday life, Danzo brings product listings together in one place so you can explore your options and contact sellers directly.</p>
+                <h2>How Danzo works</h2>
+                <p>Buyers can browse listings, review product descriptions, prices, locations and photographs, and contact sellers through the available WhatsApp, call or SMS options. Sellers can create an account, publish product details and photographs, and manage their listings. Listings are subject to review before they are made publicly available.</p>
+                <h2>Direct communication, clear responsibility</h2>
+                <p>Danzo provides a platform for discovery and communication. Buyers and sellers discuss availability, inspection, delivery, final prices and payment arrangements directly with one another. Danzo does not act as the seller, hold buyer-to-seller funds, arrange delivery or complete transactions on behalf of users.</p>
+                <h2>Our approach to safer use</h2>
+                <p>We encourage accurate listings, responsible communication and careful in-person inspection where applicable. Listing review and safety guidance are intended to support a better marketplace experience, but they cannot guarantee the identity, conduct, product quality or reliability of every user.</p>
+                <h2>Our purpose</h2>
+                <p>Our purpose is to help buyers and sellers connect more easily across Nigeria through a straightforward marketplace experience built around useful information and direct contact.</p>
+              </div>
             )}
             {page === 'how' && (
               <div className="how-content">
@@ -1958,21 +2006,63 @@ function App() {
               </ul>
             )}
             {page === 'terms' && (
-              <p>
-                Use accurate listings and lawful content. Listings are reviewed
-                before publication. Danzo does not handle payments between
-                buyers and sellers and is not responsible for transactions
-                arranged between them.
-              </p>
+              <div className="static-content legal-content">
+                <p className="static-lead">Please read these Terms of Use before creating an account, browsing listings or using any Danzo feature.</p>
+                <p><b>Last updated: 30 December 2026</b></p>
+                <h2>1. About Danzo and acceptance</h2>
+                <p>Danzo is an online marketplace that allows users in Nigeria to discover products and connect directly with sellers. By accessing or using Danzo, you agree to these Terms of Use and any applicable policies displayed on the platform. If you do not agree, do not use the service.</p>
+                <h2>2. Accounts and account security</h2>
+                <p>You must provide information that is accurate, current and not misleading when creating or maintaining an account. You are responsible for keeping your sign-in details secure and for activity carried out through your account. Notify Danzo promptly if you believe your account has been accessed or used without permission. Do not impersonate another person, create an account using information you are not authorised to use, or operate an account for an unlawful purpose.</p>
+                <h2>3. Rules for listings and content</h2>
+                <p>Sellers must have the right to offer each item and must provide truthful, clear and up-to-date descriptions, prices, locations, conditions and photographs. Do not post counterfeit, stolen, prohibited, unlawful, dangerous or misleading items; fraudulent offers; abusive material; personal information belonging to others without permission; or content that infringes another person's rights. Do not manipulate prices or listing details to mislead buyers. Danzo may review, reject, restrict, remove or request changes to content that breaches these Terms or creates a safety, legal or marketplace concern.</p>
+                <h2>4. Listing review and availability</h2>
+                <p>Submitting a listing does not guarantee publication. Listings may be held for review and may be declined or removed if information is incomplete, inaccurate or inconsistent with platform rules. Danzo may correct, restrict or remove listings where reasonably necessary to protect users or the service. Sellers are responsible for keeping availability and listing information current.</p>
+                <h2>5. Fees and payments to Danzo</h2>
+                <p>Some seller features and listing options require payment of a fee to Danzo. The applicable amount and payment option will be shown before you proceed. Payments for Danzo fees may be processed through Paystack or another payment provider presented at checkout. A payment confirmation does not necessarily mean a listing has been approved or published; any required verification and listing review must still be completed. Subscription access and listing eligibility are subject to the plan terms shown in the account or listing flow.</p>
+                <h2>6. Transactions between buyers and sellers</h2>
+                <p>Danzo is a discovery and communication platform, not a party to any sale between users. Buyers and sellers are solely responsible for checking product details, confirming availability, negotiating terms, agreeing on delivery or collection, inspecting goods and deciding whether and how to pay each other. Danzo does not collect buyer payments for products, hold transaction funds, guarantee delivery, verify every product or guarantee that a user will perform as agreed. Any dispute arising from a buyer-seller transaction must be addressed by the parties directly, without limiting rights they may have under applicable law.</p>
+                <h2>7. Safety and responsible conduct</h2>
+                <p>Use caution when communicating with other users. Do not share passwords, one-time codes or sensitive financial information. Where an in-person meeting is appropriate, choose a public place, inspect the item before paying and avoid sending advance payment to an unknown person. Report suspicious listings or conduct through the available reporting feature or Danzo contact channel. Safety guidance reduces risk but cannot eliminate it.</p>
+                <h2>8. Intellectual property and permission to use content</h2>
+                <p>You retain responsibility for the content you submit and must have the rights and permissions needed to use it. By submitting listing text, photographs or other material, you allow Danzo to host, store, display and use that material as reasonably necessary to operate, promote and improve the relevant marketplace features. You must not copy or use Danzo branding, software or other protected material without permission, except as allowed by law.</p>
+                <h2>9. Suspension and termination</h2>
+                <p>Danzo may restrict, suspend or close access to an account, listing or feature where there is a reasonable concern about fraud, abuse, unlawful activity, security, user safety or breach of these Terms. Where appropriate, Danzo may ask for clarification or additional information. You may stop using Danzo at any time and may request account deletion through the available account controls.</p>
+                <h2>10. Service availability and disclaimers</h2>
+                <p>Danzo is provided on an available basis. We may update, suspend or discontinue features for maintenance, security, operational or other legitimate reasons. We work to keep information and services useful, but do not promise uninterrupted access, error-free operation, the accuracy of user-submitted content, the quality or legality of listed goods, or the conduct of users. Nothing in these Terms excludes a responsibility or legal right that cannot lawfully be excluded.</p>
+                <h2>11. Changes to these Terms</h2>
+                <p>We may revise these Terms when the service, its features or applicable requirements change. The updated version will be posted on this page with a revised date. Continued use after the updated Terms take effect means you accept the revised Terms, to the extent permitted by applicable law.</p>
+                <h2>12. Contact</h2>
+                <p>Questions about these Terms can be sent to <a href="mailto:kevi.enterprises.co@gmail.com">kevi.enterprises.co@gmail.com</a> or by calling 08127005163.</p>
+              </div>
             )}
             {page === 'privacy' && (
-              <p>
-                Danzo stores account details, listings, reports and uploaded
-                images. Sellers' names, locations and phone numbers are shown
-                publicly on their listings to logged-in buyers. Danzo does not
-                handle payments between buyers and sellers and is not
-                responsible for transactions between them.
-              </p>
+              <div className="static-content legal-content">
+                <p className="static-lead">This Privacy Policy explains what information Danzo handles, why it is used and the choices available to you when you use the marketplace.</p>
+                <p><b>Last updated: 30 December 2026</b></p>
+                <h2>1. Information we handle</h2>
+                <p>Depending on how you use Danzo, information may include your name, email address, account role, phone number, profile location and area, and any profile details you choose to provide. We also handle information you submit in product listings, including product titles, descriptions, prices, categories, condition, location, photographs and alternative contact details.</p>
+                <p>When you use marketplace features, we may also handle saved-item records, listing activity and status, product views, reports you submit, support messages and notifications associated with your account. Basic technical information may be processed by the services that operate the website, help secure accounts, store data or deliver requested features.</p>
+                <h2>2. How we use information</h2>
+                <p>Information is used to create and maintain accounts, display and manage listings, allow buyers and sellers to connect, process fees payable to Danzo, review listings and reports, respond to support requests, send service-related notifications, protect the marketplace against misuse and maintain or improve the service.</p>
+                <h2>3. Information visible to other users</h2>
+                <p>Danzo displays listing information so buyers can assess products and contact sellers. For seller listings, the seller's name, location and contact phone details may be visible to logged-in buyers on the relevant listing or through its contact feature. Do not place information in a public listing unless you are comfortable sharing it with people who can access that listing. Information you choose to send directly to another user is also subject to that user's handling of it.</p>
+                <h2>4. Payments and service providers</h2>
+                <p>Danzo does not process payments between buyers and sellers for products. Fees payable to Danzo may be handled by Paystack or another payment provider shown during checkout. Account authentication, hosting, data storage and website delivery may involve third-party technology providers. Those providers may process the information needed to perform their services under their own terms and privacy notices. Danzo does not ask users to send passwords or one-time security codes to support staff.</p>
+                <h2>5. When information may be shared</h2>
+                <p>Information may be shared with other users where needed to display a listing or enable seller contact; with service providers that support authentication, hosting, storage, security or payment processing; and where disclosure is reasonably necessary to respond to a lawful request, protect users, investigate suspected fraud or abuse, enforce platform rules, or protect Danzo's rights and systems. We do not describe information submitted privately to Danzo as public listing information unless it is displayed as part of a feature you use.</p>
+                <h2>6. Storage and retention</h2>
+                <p>Information is kept for as long as reasonably necessary to provide the service, maintain account and listing records, handle support or payment matters, enforce platform rules, resolve disputes and meet applicable legal or security requirements. Deleting an account may remove associated Danzo profile information and user content through the account deletion process, but some records may need to be retained for legitimate operational, security, payment or legal reasons. Copies already seen, saved or separately retained by other users may not be removed by deleting your account.</p>
+                <h2>7. Your choices and requests</h2>
+                <p>You can review or update certain profile and listing details through your account. You may also use the available account controls to request deletion of your Danzo account. For questions or requests about personal information, contact us using the details below. We may need to verify that a request relates to your account before acting on it, and some information may be retained where permitted or required by law.</p>
+                <h2>8. Security</h2>
+                <p>We use service features and reasonable operational measures intended to protect information. No website, storage system or method of transmission can be guaranteed completely secure. Please protect your sign-in credentials, use a secure device where possible and contact Danzo promptly if you suspect unauthorised account activity.</p>
+                <h2>9. Children and account use</h2>
+                <p>Danzo is not designed to encourage children to share personal contact information publicly. If you are not legally able to enter into the relevant arrangements or use a marketplace service independently where you live, obtain the involvement of a parent or legal guardian before using features that require it. A parent or guardian who believes a child has submitted personal information may contact us.</p>
+                <h2>10. Changes to this Policy</h2>
+                <p>We may update this Privacy Policy as Danzo's features, service providers or legal requirements change. We will post the revised version here and update the date above. Please review this page periodically.</p>
+                <h2>11. Contact</h2>
+                <p>For privacy questions or requests, email <a href="mailto:kevi.enterprises.co@gmail.com">kevi.enterprises.co@gmail.com</a> or call 08127005163.</p>
+              </div>
             )}
             {page === 'contact' && (
               <div className="contact-card">
