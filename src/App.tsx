@@ -678,7 +678,9 @@ function App() {
           setEditingDraftId('');
           setPaymentDraftId('');
           setResumePaymentUrl('');
-          nav('my');
+          // Keep the seller on a fresh form so another item can be added
+          // immediately without a manual refresh or another navigation step.
+          nav('sell');
           await privateLoad();
         }
       }
