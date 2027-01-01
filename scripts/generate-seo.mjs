@@ -16,7 +16,7 @@ try {
     if (!response.ok) throw new Error('Marketplace API returned HTTP ' + response.status);
     const payload = await response.json();
     if (!Array.isArray(payload.items)) throw new Error('Marketplace API response did not contain an items array.');
-    products.push(...payload.items.filter(p => p && p.id && p.title && !p.isDemo && p.sellerId !== 'danzo-demo-seller'));
+    products.push(...payload.items.filter(p => p && p.id && p.title && String(p.status || '').toLowerCase() === 'approved' && !p.isDemo && p.sellerId !== 'danzo-demo-seller'));
     nextToken = typeof payload.nextToken === 'string' ? payload.nextToken : '';
     pages += 1;
     if (pages >= 1000 && nextToken) throw new Error('Product pagination exceeded the safety limit.');
