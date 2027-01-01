@@ -69,7 +69,7 @@ for (const p of products) {
     .replace(/<meta name="twitter:title" content="[^"]*"\s*\/>/i, '<meta name="twitter:title" content="' + esc(title) + '" />')
     .replace(/<meta name="twitter:description" content="[^"]*"\s*\/>/i, '<meta name="twitter:description" content="' + esc(description) + '" />')
     .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/i, '<script type="application/ld+json">' + JSON.stringify(jsonLd).replace(/</g, '\\u003c') + '</script>')
-    .replace(/<div id="root">[\\s\\S]*?<\\/div>/i, '<div id="root"><main><h1>' + esc(p.title) + '</h1><p><strong>' + esc(money(p.price)) + '</strong></p><p>' + esc(description) + '</p><p>Category: ' + esc(p.category) + '</p><p>Condition: ' + esc(p.condition) + '</p><p>Location: ' + esc(p.location) + '</p><p><a href="' + esc(site) + '">Visit Danzo to view this listing and contact the seller</a></p></main></div>');
+    .replace(/<div id="root">[\s\\S]*?<\/div>/i, '<div id="root"><main><h1>' + esc(p.title) + '</h1><p><strong>' + esc(money(p.price)) + '</strong></p><p>' + esc(description) + '</p><p>Category: ' + esc(p.category) + '</p><p>Condition: ' + esc(p.condition) + '</p><p>Location: ' + esc(p.location) + '</p><p><a href="' + esc(site) + '">Visit Danzo to view this listing and contact the seller</a></p></main></div>');
   html = html.replaceAll('src="./assets/', 'src="/assets/').replaceAll('href="./assets/', 'href="/assets/');
   const relative = path.join('dist', 'product', String(p.id), slugify(p.title), 'index.html');
   await mkdir(path.dirname(relative), { recursive: true });
