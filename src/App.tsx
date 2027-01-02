@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './lib/api';
 import { firebaseAuth } from './firebase';
+import danzoLogo from './assets/danzo-logo.svg';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
 import {
   Search,
@@ -859,7 +860,7 @@ function App() {
   if (!authReady)
     return (
       <div className="loading">
-        <img className="brand-mark" src="/danzo-logo.svg" alt="Danzo" />
+        <img className="brand-mark" src={danzoLogo} alt="Danzo" />
         <p>Getting things ready…</p>
       </div>
     );
@@ -867,7 +868,7 @@ function App() {
     <div className="shell">
       <header>
         <button className="logo" onClick={() => nav('home')} aria-label="Danzo home">
-          <img className="brand-mark" src="/danzo-logo.svg" alt="Danzo" />
+          <img className="brand-mark" src={danzoLogo} alt="Danzo" />
         </button>
         <div>
           <button className="icon" onClick={() => nav('search')}>
@@ -2078,7 +2079,7 @@ function App() {
         )}
       </main>
       <footer>
-        <img className="brand-mark footer-mark" src="/danzo-logo.svg" alt="Danzo" />
+        <img className="brand-mark footer-mark" src={danzoLogo} alt="Danzo" />
         <p>Find it. Message the seller.</p>
         <nav>
           {['about', 'how', 'safety', 'terms', 'privacy', 'contact'].map(x => (
