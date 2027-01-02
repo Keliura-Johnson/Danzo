@@ -2,6 +2,7 @@ import { firebaseAuth } from '../firebase';
 
 type RequestConfig = {
   params?: Record<string, unknown>;
+  headers?: Record<string, string>;
 };
 
 type ApiResponse<T = any> = {
@@ -63,7 +64,7 @@ async function request<T = any>(
     path.startsWith('/') ? path : '/' + path,
     config?.params
   );
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = { Accept: 'application/json', ...(config?.headers || {}) };
 
   // Firebase ID tokens are sent only in the Authorization header, never in
   // request bodies or URL query parameters.
@@ -114,13 +115,13 @@ export const api = {
   get<T = any>(path: string, config?: RequestConfig) {
     return request<T>('GET', path, undefined, config);
   },
-  post<T = any>(path: string, data?: unknown) {
-    return request<T>('POST', path, data);
+  post<T = any>(path: string, data?: unknown, config?: RequestConfig) {
+    return request<T>('POST', path, data, config);
   },
-  put<T = any>(path: string, data?: unknown) {
-    return request<T>('PUT', path, data);
+  put<T = any>(path: string, data?: unknown, config?: RequestConfig) {
+    return request<T>('PUT', path, data, config);
   },
-  delete<T = any>(path: string, data?: unknown) {
-    return request<T>('DELETE', path, data);
+  delete<T = any>(path: string, data?: unknown, config?: RequestConfig) {
+    return request<T>('DELETE', path, data, config);
   },
 };

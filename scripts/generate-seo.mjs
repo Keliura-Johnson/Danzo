@@ -16,7 +16,7 @@ try {
     if (!response.ok) throw new Error('Marketplace API returned HTTP ' + response.status);
     const payload = await response.json();
     if (!Array.isArray(payload.items)) throw new Error('Marketplace API response did not contain an items array.');
-    products.push(...payload.items.filter(p => p && p.id && p.title && String(p.status || '').toLowerCase() === 'approved' && !p.isDemo && p.sellerId !== 'danzo-demo-seller'));
+    products.push(...payload.items.filter(p => p && p.id && p.title && ['live', 'approved'].includes(String(p.status || '').toLowerCase()) && !p.isDemo && p.sellerId !== 'danzo-demo-seller'));
     nextToken = typeof payload.nextToken === 'string' ? payload.nextToken : '';
     pages += 1;
     if (pages >= 1000 && nextToken) throw new Error('Product pagination exceeded the safety limit.');
@@ -156,6 +156,87 @@ for (const guide of guidePages) {
       '</main></body>');
   html = html.replace(/<script type="module" src="[^"]+"><\/script>/i, '');
   const relative = path.join('dist', guide.path, 'index.html');
+  await mkdir(path.dirname(relative), { recursive: true });
+  await writeFile(relative, html);
+  urls.push(canonical);
+}
+
+
+const publicPages = [
+  {
+    path: 'about',
+    title: 'About Danzo Marketplace | Founder, Mission and Story',
+    description: 'Learn why Keliura Johnson founded Danzo in November 2026 in Adamawa State, Nigeria, and how Danzo makes shopping more flexible through direct buyer-seller communication.',
+    heading: 'About Danzo Marketplace',
+    content: `
+      <p class="lead">A more flexible and transparent way to buy and sell across Nigeria.</p>
+      <p>Danzo is a nationwide Nigerian online marketplace created to give buyers more control over how they shop. It brings buyers and sellers together so they can communicate directly about products, prices, availability and the details that matter before agreeing on a purchase.</p>
+      <h2>Why Danzo was created</h2>
+      <p>Danzo was created because many traditional online shopping experiences leave buyers with limited room to speak with the person selling an item. Buyers may want to negotiate a price, ask for more information, request a particular adjustment or discuss a custom-made change. Danzo makes that conversation possible by connecting buyers directly with sellers.</p>
+      <p>Instead of treating every purchase as a fixed, one-way checkout process, Danzo allows buyers to explain what they need and discuss the available options with the seller. The seller and buyer can clarify the product details and agree on the final arrangement directly.</p>
+      <h2>Our mission</h2>
+      <p>Our mission is to make shopping more flexible and transparent by giving buyers and sellers the freedom to communicate directly, understand each other's needs and make informed agreements.</p>
+      <h2>How the marketplace works</h2>
+      <p>Buyers can browse new and used products listed by sellers across Nigeria, compare prices and descriptions, and contact sellers through WhatsApp, phone call or SMS. Sellers can create listings, provide product details and photographs, and respond to interested buyers. Listings are subject to Danzo's review process before publication.</p>
+      <h2>Direct communication and payment responsibility</h2>
+      <p>Danzo is a marketplace for product discovery and direct communication. Danzo does not collect or hold payments for products bought from sellers, and it does not act as an escrow service or arrange delivery. Buyers and sellers discuss the final price, payment and handover directly with each other.</p>
+      <h2>Safety and trust</h2>
+      <p>For in-person purchases, Danzo encourages buyers to meet sellers in a public place, inspect the item and confirm that it matches the agreed details before paying the seller. Listing review and safety guidance support responsible use, but they cannot guarantee every user's identity, conduct or product quality.</p>
+      <h2>Our founder</h2>
+      <p>Danzo was founded by <strong>Keliura Johnson</strong>, from Adamawa State, Nigeria. The marketplace was established in <strong>November 2026</strong> with the aim of making online shopping more flexible and transparent for people across Nigeria.</p>
+      <h2>Where Danzo operates</h2>
+      <p>Danzo is designed for buyers and sellers nationwide in Nigeria. The marketplace helps people discover products across locations and connect directly with the seller responsible for each listing.</p>
+      <p><a href="/how-to-buy/">Learn how to buy on Danzo</a> · <a href="/how-to-sell/">Learn how to sell on Danzo</a> · <a href="/contact/">Contact the Danzo team</a></p>
+    `
+  },
+  {
+    path: 'contact',
+    title: 'Contact Danzo Marketplace | Official Email and Phone',
+    description: 'Contact Danzo Marketplace Nigeria for business, account, listing and general support. Official email: danzobusinessline@gmail.com. Phone: 09169015103.',
+    heading: 'Contact Danzo',
+    content: `
+      <p class="lead">Contact the Danzo team for general questions, marketplace support and business enquiries.</p>
+      <h2>Official contact details</h2>
+      <p><strong>Email:</strong> <a href="mailto:danzobusinessline@gmail.com">danzobusinessline@gmail.com</a></p>
+      <p><strong>Phone:</strong> <a href="tel:+2349169015103">09169015103</a></p>
+      <p>For account or listing support, include the email address connected to your Danzo account and a clear description of the issue. Do not send passwords, verification codes or payment card details.</p>
+      <h2>Marketplace support</h2>
+      <p>Danzo connects buyers and sellers directly. Questions about a product's availability, condition, custom adjustments, final price, payment or collection should be discussed with the seller through the contact options on that product listing.</p>
+      <h2>Business enquiries</h2>
+      <p>For partnership, business and general enquiries about Danzo Marketplace Nigeria, contact the team using the official email or phone number above.</p>
+      <p><a href="/about/">Learn more about Danzo</a> · <a href="/">Return to the marketplace</a></p>
+    `
+  }
+];
+
+for (const page of publicPages) {
+  const canonical = site + '/' + page.path + '/';
+  const pageType = page.path === 'about' ? 'AboutPage' : 'ContactPage';
+  const pageSchema = {
+    '@context': 'https://schema.org',
+    '@type': pageType,
+    name: page.heading,
+    url: canonical,
+    description: page.description,
+    isPartOf: { '@id': site + '/#website' },
+    about: { '@id': site + '/#organization' },
+    publisher: { '@id': site + '/#organization' }
+  };
+  let html = template
+    .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(page.title) + '</title>')
+    .replace(/<meta name="description" content="[^"]*"\s*\/>/i, '<meta name="description" content="' + esc(page.description) + '" />')
+    .replace(/<link rel="canonical" href="[^"]*"\s*\/>/i, '<link rel="canonical" href="' + esc(canonical) + '" />')
+    .replace(/<meta property="og:type" content="[^"]*"\s*\/>/i, '<meta property="og:type" content="website" />')
+    .replace(/<meta property="og:title" content="[^"]*"\s*\/>/i, '<meta property="og:title" content="' + esc(page.title) + '" />')
+    .replace(/<meta property="og:description" content="[^"]*"\s*\/>/i, '<meta property="og:description" content="' + esc(page.description) + '" />')
+    .replace(/<meta property="og:url" content="[^"]*"\s*\/>/i, '<meta property="og:url" content="' + esc(canonical) + '" />')
+    .replace(/<meta name="twitter:title" content="[^"]*"\s*\/>/i, '<meta name="twitter:title" content="' + esc(page.title) + '" />')
+    .replace(/<meta name="twitter:description" content="[^"]*"\s*\/>/i, '<meta name="twitter:description" content="' + esc(page.description) + '" />')
+    .replace('</head>', '<script type="application/ld+json">' + JSON.stringify(pageSchema).replace(/</g, '\\u003c') + '</script>\n  </head>')
+    .replace(/<body>[\s\S]*?<\/body>/i,
+      '<body><header style="max-width:900px;margin:28px auto;padding:0 20px"><a href="/">Danzo Marketplace Nigeria</a> · <a href="/about/">About</a> · <a href="/contact/">Contact</a></header><main style="max-width:900px;margin:24px auto 56px;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.75;color:#202923"><h1>' + page.heading + '</h1>' + page.content + '</main><footer style="max-width:900px;margin:0 auto 40px;padding:0 20px"><a href="/">Visit Danzo Marketplace</a></footer></body>');
+  html = html.replace(/<script type="module"[^>]*><\/script>/i, '');
+  const relative = path.join('dist', page.path, 'index.html');
   await mkdir(path.dirname(relative), { recursive: true });
   await writeFile(relative, html);
   urls.push(canonical);

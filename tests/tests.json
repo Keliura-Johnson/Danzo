@@ -1,105 +1,106 @@
 [
   {
-    "name": "Seller saves a draft and pays a server-calculated listing fee",
+    "name": "Seller listing, payment and waiver controls remain safe",
     "sanity": true,
     "viewport": "mobile",
     "covers": [
-      "draft saved before payment choice",
-      "exactly two product photos",
-      "server-calculated 10 percent listing fee",
-      "Paystack hosted checkout redirect",
-      "NGN amount converted to kobo",
-      "payment record created before initialization"
+      "seller listing draft and two photo validation",
+      "Paystack amount calculated on server",
+      "waiver option visible when enabled and hidden when disabled",
+      "backend blocks waiver requests when Founder disables option",
+      "existing listing/payment history preserved"
     ],
-    "description": "Verifies the seller's listing draft is durable before a Paystack checkout is initialized and the amount comes from the server.",
+    "description": "Verifies seller listing and payment workflows remain intact and Founder waiver visibility is enforced by the backend.",
     "steps": [
-      "Sign in as a seller and submit a valid product with two photos",
-      "Choose Pay for just this listing",
-      "Confirm a pending payment record is created and the browser is sent to Paystack hosted checkout"
+      "Sign in as a seller and submit a valid listing with two photos",
+      "Choose the listing payment option and confirm the server-calculated amount",
+      "As Founder, disable waiver requests in Marketplace settings",
+      "Return to the seller payment choices and confirm Request a waiver is hidden",
+      "Attempt a waiver request while disabled and confirm the backend rejects it"
     ],
-    "expected": "The draft remains saved, the amount is calculated by the server from the listing price, and the seller is redirected to the Paystack authorization URL."
+    "expected": "The seller's draft and payment history remain intact; the waiver option follows the Founder setting and cannot be bypassed by a direct request."
   },
   {
-    "name": "Plan and waiver requests are held for admin approval",
+    "name": "Founder creates individual admin accounts and permissions are isolated",
     "viewport": "desktop",
     "covers": [
-      "monthly plan and six-month plan choices",
-      "plan approval status and expiry",
-      "published listings remain live after plan expiry",
-      "expired plans block new listings without hiding existing listings",
-      "waiver request per listing",
-      "held products while plan payment awaits verification",
-      "waiver approval and decline"
+      "legacy Founder bootstrap",
+      "individual admin email and password login",
+      "salted password hashing",
+      "Founder-only admin creation",
+      "role-specific backend authorization",
+      "admin account disable",
+      "session restoration after reload"
     ],
-    "description": "Verifies plan and waiver choices create durable records and admin approval controls which listings are released.",
+    "description": "Verifies the Founder can create named role-based admin accounts, each role can access only its own sections, and disabled accounts cannot sign in.",
     "steps": [
-      "Submit a listing without an active plan",
-      "Choose a monthly or six-month plan and complete a test payment",
-      "As admin, verify and approve the payment",
-      "Submit another listing and request a waiver for it",
-      "After the plan expiry date, reopen the marketplace and try to submit another listing"
+      "Sign in through the initial Founder bootstrap and create a Founder account",
+      "Create one admin for each of the four other roles with unique email addresses and passwords",
+      "Sign out and sign in as Listing Approver; verify product review is available but payments, settings and admin accounts are denied",
+      "Sign in as Customer Care and verify reports and support are available but product approval is denied",
+      "Disable one admin from the Founder account and verify that admin can no longer sign in"
     ],
-    "expected": "Paid plans become active only after admin approval with the configured expiry; held listings move into normal listing review; existing Live products remain visible after the plan expires, while new listing submissions require renewal; and a waiver applies only to its linked product."
+    "expected": "Each admin signs in independently, sees only their permitted sections, and backend requests outside their role are denied; disabled accounts cannot authenticate."
   },
   {
-    "name": "Paystack callback and webhook verification are idempotent",
+    "name": "Listing Approver reviews products and waiver requests safely",
     "viewport": "desktop",
     "covers": [
-      "server-side Paystack Verify API",
-      "callback amount and currency match",
-      "HMAC SHA512 webhook signature validation",
-      "callback and webhook process a reference only once",
-      "user manual verify and continue payment"
+      "pending listing queue",
+      "full product and seller details with photos",
+      "approve listing",
+      "reject listing with seller-visible reason",
+      "payment verification",
+      "waiver approval and decline",
+      "seller notifications"
     ],
-    "description": "Verifies payment success is accepted only after server-side verification and repeated callback/webhook events do not duplicate processing.",
+    "description": "Verifies Listing Approver can inspect and review listings while Founder retains payment and waiver decisions.",
     "steps": [
-      "Complete a Paystack test transaction",
-      "Return to the Danzo callback page",
-      "Deliver the matching charge.success webhook and use I've paid, check now"
+      "Submit a seller listing eligible for admin review",
+      "Sign in as Listing Approver and inspect both photos, product details and seller details",
+      "Approve one listing and reject another with a reason",
+      "Sign in as Founder and inspect a pending waiver request",
+      "Approve or decline the waiver and check the seller notification"
     ],
-    "expected": "The reference is marked paid once only when Paystack confirms success and the NGN amount matches the stored amount; approval remains pending for admin."
+    "expected": "Approved listings become Live, rejected listings retain a visible reason, and waiver requests are reviewed by Founder without exposing payment controls to Listing Approver."
   },
   {
-    "name": "User can recover a pending payment and resume a rejected item",
+    "name": "Customer Care replies to website support messages and reports",
     "viewport": "mobile",
     "covers": [
-      "pending payments in account",
-      "continue same authorization URL",
-      "manual verify button",
-      "automatic pending reconciliation at login",
-      "rejected payment reason and retry options",
-      "draft retention"
+      "contact page support form",
+      "support message persistence",
+      "customer care inbox",
+      "reply notification to user",
+      "report review permissions"
     ],
-    "description": "Verifies interrupted payments remain recoverable and rejected items retain their drafts and payment history.",
+    "description": "Verifies a signed-in user can contact Danzo support and Customer Care can reply from its role dashboard.",
     "steps": [
-      "Start a test payment and close the Paystack tab before finishing",
-      "Log back into Danzo and open My Listings",
-      "Choose Continue payment or I've paid, check now",
-      "After an admin rejection, reopen payment choices for the same draft"
+      "Sign in as a buyer and open Contact",
+      "Send a support message with a subject and description",
+      "Sign in as Customer Care and open Support",
+      "Reply to the message",
+      "Return to the buyer account and open notifications"
     ],
-    "expected": "The same reference and hosted payment URL are reused, pending status can be checked, and rejected records remain stored while the saved draft can be paid again."
+    "expected": "The support message appears in the Customer Care inbox, the reply is saved and the buyer receives a notification; Customer Care cannot access payment settings."
   },
   {
-    "name": "Admin reviews payments and legacy receipt records remain intact",
-    "viewport": "desktop",
+    "name": "Marketing and business-development tools stay role-specific and responsive",
+    "viewport": "mobile",
     "covers": [
-      "admin payment queue and owner/product details",
-      "Re-check with Paystack",
-      "approve and reject audit fields",
-      "user plan expiry in dashboard",
-      "legacy receipt and payment records retained",
-      "manual bank transfer screens hidden",
-      "admin can preview listing photos and full product details before approval",
-      "seller can edit all details of an approved listing from My Listings"
+      "Social Media Advertiser campaign creation",
+      "campaign budget records without fabricated ad metrics",
+      "Business Development partnership records",
+      "responsive navigation and stacked dashboard cards",
+      "mobile admin controls"
     ],
-    "description": "Verifies admins can inspect listing photos and full details before approval, sellers can edit their approved listings, and payment records remain intact.",
+    "description": "Verifies campaign and partnership records can be managed by the correct roles and dashboard controls remain usable on mobile.",
     "steps": [
-      "Sign in as a seller, open My Listings, and edit the details of an approved listing",
-      "Save the changes, reload My Listings, and confirm the updated details remain",
-      "Open Admin and select Products",
-      "Inspect the submitted product photos, description, category, condition, price and seller details before approving it",
-      "Review a payment record and confirm historical records remain stored"
+      "Sign in as Social Media Advertiser and create a campaign with channel and planned budget",
+      "Confirm the campaign appears in the campaign list without invented reach or conversion figures",
+      "Sign in as Business Development and add a partnership record",
+      "Open each dashboard at mobile viewport and use its navigation tabs and forms"
     ],
-    "expected": "The seller's approved listing changes persist and are visible in the marketplace; the admin product queue displays the submitted photos and full product details before approval; and payment approval metadata is saved without deleting legacy records."
+    "expected": "Campaigns are available to Social Media Advertiser, partnership records are available to Business Development, and mobile controls fit and remain usable."
   }
 ]

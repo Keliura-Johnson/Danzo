@@ -123,17 +123,18 @@ const compress = (f: File) =>
     };
     rd.readAsDataURL(f);
   });
-const call = async (m: string, p: string, d?: any) => {
+const call = async (m: string, p: string, d?: any, headers?: Record<string, string>) => {
+  const config = headers ? { headers } : undefined;
   try {
     let response: { data: any };
     if (m === 'GET') {
-      response = await api.get(p);
+      response = await api.get(p, config);
     } else if (m === 'POST') {
-      response = await api.post(p, d);
+      response = await api.post(p, d, config);
     } else if (m === 'PUT') {
-      response = await api.put(p, d);
+      response = await api.put(p, d, config);
     } else {
-      response = await api.delete(p, d);
+      response = await api.delete(p, d, config);
     }
     return response.data;
   } catch (e: any) {
@@ -204,6 +205,10 @@ function App() {
     [report, setReport] = useState({ reason: 'Scam/fraud', note: '' }),
     [modal, setModal] = useState(false),
     [adminPass, setAdminPass] = useState(''),
+    [adminEmail, setAdminEmail] = useState(''),
+    [adminIdentity, setAdminIdentity] = useState<any>(null),
+    [supportForm, setSupportForm] = useState<any>({ subject: 'General enquiry', message: '' }),
+    [adminAccountForm, setAdminAccountForm] = useState<any>({ name: '', email: '', password: '', role: 'Business Development' }),
     [adminToken, setAdminToken] = useState(
       sessionStorage.getItem('danzo_admin') || ''
     ),
@@ -265,6 +270,11 @@ function App() {
     }
   };
   useEffect(() => {
+    const savedAdminToken = sessionStorage.getItem('danzo_admin') || '';
+    if (savedAdminToken) {
+      setAdminToken(savedAdminToken);
+      adminRestore(savedAdminToken);
+    }
     const unsubscribe = onAuthStateChanged(firebaseAuth, async firebaseUser => {
       setUser(firebaseUser);
       try {
@@ -726,6 +736,16 @@ function App() {
       const path =
         tab === 'dashboard'
           ? '/api/admin/dashboard'
+          : tab === 'accounts'
+            ? '/api/admin/accounts'
+            : tab === 'activity'
+              ? '/api/admin/activity'
+              : tab === 'campaigns'
+                ? '/api/admin/campaigns'
+                : tab === 'partnerships'
+                  ? '/api/admin/partnerships'
+                  : tab === 'support'
+                  ? '/api/admin/support'
           : tab === 'settings'
             ? '/api/admin/settings'          : tab === 'payments'
             ? '/api/admin/payments'
@@ -734,10 +754,7 @@ function App() {
               : tab === 'users'
                 ? '/api/admin/users'
                 : '/api/admin/products';
-      const d = await call(
-        'GET',
-        path + '?adminToken=' + encodeURIComponent(token)
-      );
+      const d = await call('GET', path, undefined, { 'x-admin-token': token });
       setAdminData(d);
       setAdminTab(tab);
     } catch (e: any) {
@@ -748,11 +765,24 @@ function App() {
       }
     }
   };
+  const adminRestore = async (token: string) => {
+    try {
+      const d = await call('GET', '/api/admin/me', undefined, { 'x-admin-token': token });
+      setAdminIdentity(d.admin);
+      await loadAdmin('dashboard', token);
+    } catch {
+      sessionStorage.removeItem('danzo_admin');
+      setAdminToken('');
+      setAdminIdentity(null);
+    }
+  };
   const adminLogin = async () => {
     setLoading(true);
     try {
-      const d = await call('POST', '/api/admin/login', { password: adminPass });
+      const d = await call('POST', '/api/admin/login', { email: adminEmail, password: adminPass });
       sessionStorage.setItem('danzo_admin', d.token);
+      setAdminIdentity(d.admin || null);
+      setAdminPass('');
       setAdminToken(d.token);
       notify('Admin access granted.');
       await loadAdmin('dashboard', d.token);
@@ -762,7 +792,7 @@ function App() {
       setLoading(false);
     }
   };
-  const adminCall = async (m: string, p: string, d?: any) => call(m, p + (p.includes('?') ? '&' : '?') + 'adminToken=' + encodeURIComponent(adminToken), d);
+  const adminCall = async (m: string, p: string, d?: any) => call(m, p, d, { 'x-admin-token': adminToken });
   const enableAdminAlerts = async () => {
     notify('Admin push notifications are temporarily unavailable during the Firebase sign-in migration.');
   };
@@ -1453,7 +1483,7 @@ function App() {
                   <button className="outline full" disabled={loading} onClick={() => startListingPayment('month')}>Pay for 1 month: ₦{Number(DANZO_CONFIG.MONTH_PRICE).toLocaleString('en-NG')} · Unlimited listings for 31 days</button>
                   <button className="outline full" disabled={loading} onClick={() => startListingPayment('sixmonth')}>Pay for 6 months: ₦{Number(DANZO_CONFIG.SIXMONTH_PRICE).toLocaleString('en-NG')} · Unlimited listings for 183 days</button>
                   <button className="outline full" disabled={loading} onClick={() => startListingPayment('listing')}>Pay for just this listing: ₦{(paymentDraftAmount || Math.ceil(Number(listing.price) * DANZO_CONFIG.PER_LISTING_PERCENT / 100)).toLocaleString('en-NG')}</button>
-                  <button className="outline full" disabled={loading} onClick={requestListingWaiver}>Request a waiver</button>
+                  {cfg.waiverEnabled !== false && <button className="outline full" disabled={loading} onClick={requestListingWaiver}>Request a waiver</button>}
                   <button className="link" onClick={() => { setPaymentDraftId(''); setResumePaymentUrl(''); nav('my'); }}>Cancel and keep draft</button>
                 </div>}
                 <p className="muted">
@@ -1710,12 +1740,12 @@ function App() {
                 <h1>Admin access</h1>
                 <p>Separate from normal buyer and seller accounts.</p>
                 <label>
-                  Admin password
-                  <input
-                    type="password"
-                    value={adminPass}
-                    onChange={e => setAdminPass(e.target.value)}
-                  />
+                  Admin email
+                  <input type="email" autoComplete="username" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} />
+                </label>
+                <label>
+                  Password
+                  <input type="password" autoComplete="current-password" value={adminPass} onChange={e => setAdminPass(e.target.value)} />
                 </label>
                 <button
                   className="primary full"
@@ -1735,29 +1765,84 @@ function App() {
                     onClick={() => {
                       sessionStorage.removeItem('danzo_admin');
                       setAdminToken('');
+                      setAdminIdentity(null);
                     }}
                   >
                     Lock
                   </button>
                 </div>
+                <div className="admin-welcome">
+                  <div><span>WELCOME BACK</span><h2>{adminIdentity?.name || 'Danzo Admin'}</h2><small>{adminIdentity?.role || 'Admin'} · {adminIdentity?.email || ''}</small></div>
+                </div>
                 <div className="tabs">
-                  {[
-                    'dashboard',
-                    'products',
-                    'payments',
-                    'reports',
-                    'users',
-                    'settings',
-                  ].map(t => (
-                    <button
-                      className={adminTab === t ? 'active' : ''}
-                      onClick={() => loadAdmin(t)}
-                    >
-                      {t}
-                    </button>
+                  {(adminIdentity?.role === 'Founder'
+                    ? ['dashboard','products','payments','reports','users','campaigns','support','accounts','activity','settings']
+                    : adminIdentity?.role === 'Business Development'
+                      ? ['dashboard','users','partnerships']
+                      : adminIdentity?.role === 'Social Media Advertiser'
+                        ? ['dashboard','campaigns']
+                        : adminIdentity?.role === 'Listing Approver'
+                          ? ['dashboard','products','payments']
+                          : ['dashboard','reports','support']
+                  ).map(t => (
+                    <button key={t} className={adminTab === t ? 'active' : ''} onClick={() => loadAdmin(t)}>{t}</button>
                   ))}
                 </div>
-                {adminTab === 'dashboard' ? (
+                {adminTab === 'accounts' ? (
+                  <div className="panel admin-accounts">
+                    <h2>Admin access management</h2>
+                    <p>All five administrator accounts were provisioned securely from the one-time password entries. Passwords are stored only as salted hashes and cannot be viewed here.</p>
+                    <p>Use this section to review each role and enable or disable access. Password changes must be handled through a secure reset process, not displayed in the dashboard.</p>
+                    <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.name}</b><small>{a.email} · {a.role}</small><small>{a.disabled?'Disabled':'Active'} · Created {new Date(a.createdAt).toLocaleDateString('en-NG')}</small></div><button className="outline" onClick={async()=>{try{await adminCall('POST','/api/admin/accounts/'+a.id+'/disable');loadAdmin('accounts');}catch(e:any){notify(e.message);}}}>{a.disabled?'Enable':'Disable'}</button></article>)}</div>
+                  </div>
+                ) : adminTab === 'partnerships' ? (
+                  <div className="panel">
+                    <h2>Business partnerships</h2>
+                    <div className="admin-form-grid"><label>Partner / organisation<input id="partner-name"/></label><label>Contact details<input id="partner-contact"/></label><label>Notes<textarea id="partner-notes" rows={3}/></label></div>
+                    <button className="primary" onClick={async()=>{try{await adminCall('POST','/api/admin/partnerships',{name:(document.getElementById('partner-name') as HTMLInputElement).value,contact:(document.getElementById('partner-contact') as HTMLInputElement).value,notes:(document.getElementById('partner-notes') as HTMLTextAreaElement).value});notify('Partnership record saved.');loadAdmin('partnerships');}catch(e:any){notify(e.message);}}}>Save partnership</button>
+                    <div className="my-list">{(adminData.items||[]).map((p:any)=><article className="my-item" key={p.id}><div><b>{p.name}</b><small>{p.contact} · {p.status}</small><p>{p.notes}</p></div></article>)}</div>
+                  </div>
+                ) : adminTab === 'campaigns' ? (
+                  <div className="panel">
+                    <h2>Marketing campaigns</h2>
+                    <p>Track campaigns and their planned budgets. Actual ad-platform performance is not fabricated; connect ad accounts later to import spend, reach and conversions.</p>
+                    <div className="admin-form-grid">
+                      <label>Campaign name<input id="campaign-name"/></label><label>Channel<input id="campaign-channel" placeholder="Instagram, TikTok, WhatsApp…"/></label><label>Budget (₦)<input id="campaign-budget" type="number" min="0"/></label><label>Campaign link<input id="campaign-url" type="url"/></label>
+                    </div>
+                    <button className="primary" onClick={async()=>{try{await adminCall('POST','/api/admin/campaigns',{name:(document.getElementById('campaign-name') as HTMLInputElement).value,channel:(document.getElementById('campaign-channel') as HTMLInputElement).value,budget:Number((document.getElementById('campaign-budget') as HTMLInputElement).value||0),url:(document.getElementById('campaign-url') as HTMLInputElement).value});notify('Campaign saved.');loadAdmin('campaigns');}catch(e:any){notify(e.message);}}}>Save campaign</button>
+                    <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.name}</b><small>{a.channel} · Planned budget {money(a.budget)}</small>{a.url&&<a href={a.url} target="_blank" rel="noreferrer">Campaign link</a>}</div></article>)}</div>
+                  </div>
+                ) : adminTab === 'support' ? (
+                  <div className="my-list">{(adminData.items||[]).map((m:any)=><article className="my-item" key={m.id}><div><b>{m.subject}</b><small>{m.userName} · {m.userEmail} · {new Date(m.createdAt).toLocaleString('en-NG')}</small><p>{m.message}</p>{m.reply&&<small>Previous reply: {m.reply}</small>}</div><div><button className="outline" onClick={async()=>{const reply=prompt('Reply to customer:')||'';if(!reply.trim())return;try{await adminCall('POST','/api/admin/support/'+m.id+'/reply',{reply});notify('Reply sent.');loadAdmin('support');}catch(e:any){notify(e.message);}}}>Reply</button></div></article>)}</div>
+                ) : adminTab === 'activity' ? (
+                  <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.adminName} · {a.role}</b><small>{a.action} · {a.target} · {new Date(a.createdAt).toLocaleString('en-NG')}</small></div></article>)}</div>
+                ) : adminTab === 'settings' ? (
+                  <div className="panel">
+                    <h2>Marketplace settings</h2>
+                    <label>Listing fee percentage<input value="10%" readOnly /></label>
+                    <label>Bank name<input id="bank" defaultValue={adminData.bankName} /></label>
+                    <label>Bank account number<input id="banknumber" defaultValue={adminData.bankAccountNumber} /></label>
+                    <label>Bank account name<input id="bankname" defaultValue={adminData.bankAccountName} /></label>
+                    <label>Listing duration (days)<input id="duration" type="number" defaultValue={adminData.listingDurationDays} /></label>
+                    <label className="admin-toggle"><input id="waiverEnabled" type="checkbox" defaultChecked={adminData.waiverEnabled !== false}/> Show “Request a waiver” in seller payment options</label>
+                    <small>When switched off, the option is hidden and the backend rejects new waiver requests. Existing requests remain reviewable.</small>
+                    <button className="primary full" onClick={async () => {
+                      try {
+                        await adminCall('PUT', '/api/admin/settings', {
+                          bankName: (document.getElementById('bank') as HTMLInputElement).value,
+                          bankAccountNumber: (document.getElementById('banknumber') as HTMLInputElement).value,
+                          bankAccountName: (document.getElementById('bankname') as HTMLInputElement).value,
+                          listingDurationDays: Number((document.getElementById('duration') as HTMLInputElement).value),
+                          waiverEnabled: (document.getElementById('waiverEnabled') as HTMLInputElement).checked,
+                        });
+                        notify('Settings saved.');
+                        const next = await call('GET','/api/config');
+                        setCfg({ ...next, locations: [...NIGERIA_LGA_OPTIONS] });
+                        loadAdmin('settings');
+                      } catch (e:any) { notify(e.message); }
+                    }}>Save settings</button>
+                  </div>
+                ) : adminTab === 'dashboard' ? (
                   <>
                   <div className="stats">
                     {Object.entries(adminData)
@@ -1930,6 +2015,8 @@ function App() {
                         defaultValue={adminData.listingDurationDays}
                       />
                     </label>
+                    <label className="admin-toggle"><input id="waiverEnabled" type="checkbox" defaultChecked={adminData.waiverEnabled !== false}/> Show “Request a waiver” in seller payment options</label>
+                    <small>When switched off, the option is hidden and the backend rejects new waiver requests. Existing requests remain reviewable.</small>
                     <button
                       className="primary full"
                       onClick={async () => {
@@ -1944,6 +2031,7 @@ function App() {
                               ) as HTMLInputElement
                             ).value
                           ),
+                          waiverEnabled: (document.getElementById('waiverEnabled') as HTMLInputElement).checked,
                         });
                         notify('Settings saved.');
                         loadAdmin('settings');
@@ -2034,7 +2122,7 @@ function App() {
                 <h2>11. Changes to these Terms</h2>
                 <p>We may revise these Terms when the service, its features or applicable requirements change. The updated version will be posted on this page with a revised date. Continued use after the updated Terms take effect means you accept the revised Terms, to the extent permitted by applicable law.</p>
                 <h2>12. Contact</h2>
-                <p>Questions about these Terms can be sent to <a href="mailto:kevi.enterprises.co@gmail.com">kevi.enterprises.co@gmail.com</a> or by calling 08127005163.</p>
+                <p>Questions about these Terms can be sent to <a href="mailto:danzobusinessline@gmail.com">danzobusinessline@gmail.com</a> or by calling +2349169015103.</p>
               </div>
             )}
             {page === 'privacy' && (
@@ -2063,14 +2151,16 @@ function App() {
                 <h2>10. Changes to this Policy</h2>
                 <p>We may update this Privacy Policy as Danzo's features, service providers or legal requirements change. We will post the revised version here and update the date above. Please review this page periodically.</p>
                 <h2>11. Contact</h2>
-                <p>For privacy questions or requests, email <a href="mailto:kevi.enterprises.co@gmail.com">kevi.enterprises.co@gmail.com</a> or call 08127005163.</p>
+                <p>For privacy questions or requests, email <a href="mailto:danzobusinessline@gmail.com">danzobusinessline@gmail.com</a> or call 09169015103.</p>
               </div>
             )}
             {page === 'contact' && (
               <div className="contact-card">
-                <p>Have a question, need help with your account, or want to report an issue? Contact the Danzo team using either option below.</p>
-                <a href="mailto:kevi.enterprises.co@gmail.com"><Mail size={19} /><span><b>Email</b><small>kevi.enterprises.co@gmail.com</small></span></a>
-                <a href="tel:08127005163"><Phone size={19} /><span><b>Call us</b><small>08127005163</small></span></a>
+                <p>Have a question, need help with your account, or want to report an issue? Send a message to the Danzo support team or use the contact details below.</p>
+                {user && <div className="panel"><h2>Message Danzo support</h2><label>Subject<input value={supportForm.subject} onChange={e=>setSupportForm({...supportForm,subject:e.target.value})}/></label><label>Your message<textarea rows={5} maxLength={2000} value={supportForm.message} onChange={e=>setSupportForm({...supportForm,message:e.target.value})}/></label><button className="primary full" disabled={loading||supportForm.message.trim().length<8} onClick={async()=>{setLoading(true);try{await call('POST','/api/contact-message',supportForm);setSupportForm({subject:'General enquiry',message:''});notify('Your message has been sent to Danzo support.');}catch(e:any){notify(e.message);}finally{setLoading(false);}}}>Send message to Danzo</button></div>}
+                {!user && <p>Sign in to send a support message directly from your account.</p>}
+                <a href="mailto:danzobusinessline@gmail.com"><Mail size={19} /><span><b>Email</b><small>danzobusinessline@gmail.com</small></span></a>
+                <a href="tel:+2349169015103"><Phone size={19} /><span><b>Call us</b><small>09169015103</small></span></a>
                 <p className="muted">For listing or account support, include the email address linked to your Danzo account and a short description of the issue.</p>
               </div>
             )}

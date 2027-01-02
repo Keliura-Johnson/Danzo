@@ -1,3 +1,4 @@
+/* Generated using AppDeploy UI skill */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root {
   font-family: Inter, system-ui, sans-serif;
@@ -1702,4 +1703,258 @@ footer > small { display: block; margin-top: 12px; }
   .static-content { font-size: 14px; line-height: 1.75; }
   .static-content .static-lead { font-size: 15px; }
   .static-content h2 { margin-top: 22px; font-size: 17px; }
+}
+
+
+/* Founder dashboard visual system — white, Danzo green and orange. */
+.admin {
+  width: min(100% - 32px, 1240px);
+  max-width: 1240px;
+  margin: 28px auto 48px;
+  padding: clamp(18px, 3vw, 34px);
+  color: #183629;
+  background: #f5f9f6;
+  border: 1px solid #e1ebe4;
+  border-radius: 26px;
+  box-shadow: 0 18px 55px rgba(15, 65, 39, .08);
+  overflow: hidden;
+}
+.admin > small {
+  background: #e6f4eb;
+  color: #08784d;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+.admin .admin-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 22px 0 24px;
+  border-bottom: 1px solid #e3ece6;
+}
+.admin .admin-title h1 {
+  margin: 0 0 7px;
+  color: #123b29;
+  font-size: clamp(25px, 3vw, 34px);
+  letter-spacing: -1.1px;
+}
+.admin .admin-title small { color: #6a7d70; }
+.admin .admin-title > div:first-child::before {
+  content: "OVERVIEW";
+  display: block;
+  margin-bottom: 8px;
+  color: #e58a20;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 1.8px;
+}
+.admin .admin-title button {
+  min-height: 42px;
+  background: #fff;
+  color: #08784d;
+  border-color: #d9e8de;
+}
+.admin .tabs {
+  display: flex;
+  gap: 8px;
+  margin: 20px 0 24px;
+  padding: 7px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  border: 1px solid #e2ebe5;
+  border-radius: 16px;
+  background: #fff;
+}
+.admin .tabs button {
+  min-height: 42px;
+  flex: 0 0 auto;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: #fff;
+  color: #52685a;
+  font-size: 12px;
+  font-weight: 750;
+  text-transform: capitalize;
+}
+.admin .tabs button.active {
+  color: #fff;
+  background: #08784d;
+  border-color: #08784d;
+  box-shadow: 0 5px 13px rgba(8, 120, 77, .18);
+}
+.admin .tabs button:hover:not(.active) {
+  color: #08784d;
+  background: #eff8f2;
+  border-color: #d7eadd;
+}
+.admin .stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 15px;
+  margin-bottom: 22px;
+}
+.admin .stats > div {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 128px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+  padding: 20px;
+  overflow: hidden;
+  border: 1px solid #e1ebe4;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 17px rgba(17, 65, 40, .045);
+}
+.admin .stats > div::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 5px;
+  height: 100%;
+  background: #f29a2e;
+}
+.admin .stats small {
+  color: #718277;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .7px;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.admin .stats b {
+  color: #08784d;
+  font-size: clamp(23px, 2.6vw, 32px);
+  font-weight: 850;
+  letter-spacing: -1px;
+  overflow-wrap: anywhere;
+}
+.admin .seller-notifications,
+.admin .my-item,
+.admin .panel {
+  border: 1px solid #e1ebe4;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 5px 17px rgba(17, 65, 40, .045);
+}
+.admin .seller-notifications { padding: 20px; }
+.admin .seller-notifications > b {
+  display: block;
+  margin-bottom: 12px;
+  color: #173d2b;
+  font-size: 15px;
+}
+.admin .seller-notice {
+  padding: 14px 0;
+  border-top: 1px solid #edf2ee;
+}
+.admin .seller-notice strong { color: #214a35; }
+.admin .seller-notice small { color: #728176; }
+.admin .seller-notice .link { color: #08784d; font-weight: 750; }
+.admin .my-list { display: grid; gap: 13px; }
+.admin .my-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  min-width: 0;
+  padding: 18px;
+}
+.admin .my-item > div { min-width: 0; }
+.admin .my-item > div:last-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.admin .my-item b { color: #173d2b; }
+.admin .my-item small { color: #6b7b70; overflow-wrap: anywhere; }
+.admin .outline {
+  color: #08784d;
+  border-color: #d5e6da;
+  background: #fff;
+}
+.admin .outline:hover:not(:disabled) {
+  color: #075c3c;
+  background: #eff8f2;
+  border-color: #b9d8c3;
+}
+.admin .primary {
+  color: #fff;
+  background: #08784d;
+}
+.admin .panel { padding: clamp(18px, 3vw, 28px); }
+.admin .panel h2 { color: #173d2b; }
+.admin .panel label { color: #405b49; }
+.admin .panel input,
+.admin .panel select,
+.admin .panel textarea {
+  border-color: #dce8df;
+  border-radius: 11px;
+}
+.admin .panel .primary { background: #08784d; }
+.admin .admin-product-photos img {
+  border: 1px solid #e1ebe4;
+  border-radius: 12px;
+}
+.admin .danger { color: #b45309; }
+@media (max-width: 900px) {
+  .admin .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .admin {
+    width: calc(100% - 20px);
+    margin: 14px auto 32px;
+    padding: 15px 12px;
+    border-radius: 19px;
+  }
+  .admin .admin-title {
+    align-items: stretch;
+    gap: 10px;
+    padding: 17px 2px 18px;
+  }
+  .admin .admin-title > div:first-child { width: 100%; }
+  .admin .admin-title button { flex: 1 1 auto; min-height: 42px; }
+  .admin .tabs {
+    margin: 14px -1px 18px;
+    padding: 5px;
+    gap: 6px;
+    border-radius: 13px;
+  }
+  .admin .tabs button {
+    min-height: 40px;
+    padding: 0 13px;
+    font-size: 11px;
+  }
+  .admin .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+  .admin .stats > div {
+    min-height: 102px;
+    padding: 13px 12px;
+    gap: 9px;
+    border-radius: 14px;
+  }
+  .admin .stats small { font-size: 9px; letter-spacing: .45px; }
+  .admin .stats b { font-size: clamp(20px, 6vw, 27px); }
+  .admin .seller-notifications { padding: 15px; }
+  .admin .my-item {
+    flex-direction: column;
+    gap: 13px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .admin .my-item > div:last-child { width: 100%; }
+  .admin .my-item > div:last-child button { flex: 1 1 120px; }
+  .admin .admin-product-photos img { width: 82px; height: 72px; }
+  .admin .panel { padding: 18px 14px; border-radius: 15px; }
 }

@@ -1,4 +1,45 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /signup
+Disallow: /sell
+Disallow: /my
+Disallow: /saved
+Disallow: /profile
+Disallow: /notifications
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /signup
+Disallow: /sell
+Disallow: /my
+Disallow: /saved
+Disallow: /profile
+Disallow: /notifications
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /signup
+Disallow: /sell
+Disallow: /my
+Disallow: /saved
+Disallow: /profile
+Disallow: /notifications
+
+User-agent: Claude-User
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /signup
+Disallow: /sell
+Disallow: /my
+Disallow: /saved
+Disallow: /profile
+Disallow: /notifications
 
 Sitemap: https://danzo.com.ng/sitemap.xml
