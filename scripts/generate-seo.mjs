@@ -223,19 +223,19 @@ for (const page of publicPages) {
     publisher: { '@id': site + '/#organization' }
   };
   let html = template
-    .replace(/<title>[\\s\\S]*?<\\/title>/i, '<title>' + esc(page.title) + '</title>')
-    .replace(/<meta name="description" content="[^"]*"\\s*\\/>/i, '<meta name="description" content="' + esc(page.description) + '" />')
-    .replace(/<link rel="canonical" href="[^"]*"\\s*\\/>/i, '<link rel="canonical" href="' + esc(canonical) + '" />')
-    .replace(/<meta property="og:type" content="[^"]*"\\s*\\/>/i, '<meta property="og:type" content="website" />')
-    .replace(/<meta property="og:title" content="[^"]*"\\s*\\/>/i, '<meta property="og:title" content="' + esc(page.title) + '" />')
-    .replace(/<meta property="og:description" content="[^"]*"\\s*\\/>/i, '<meta property="og:description" content="' + esc(page.description) + '" />')
-    .replace(/<meta property="og:url" content="[^"]*"\\s*\\/>/i, '<meta property="og:url" content="' + esc(canonical) + '" />')
-    .replace(/<meta name="twitter:title" content="[^"]*"\\s*\\/>/i, '<meta name="twitter:title" content="' + esc(page.title) + '" />')
-    .replace(/<meta name="twitter:description" content="[^"]*"\\s*\\/>/i, '<meta name="twitter:description" content="' + esc(page.description) + '" />')
-    .replace('</head>', '<script type="application/ld+json">' + JSON.stringify(pageSchema).replace(/</g, '\\\\u003c') + '</script>\\n  </head>')
-    .replace(/<body>[\\s\\S]*?<\\/body>/i,
+    .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(page.title) + '</title>')
+    .replace(/<meta name="description" content="[^"]*"\s*\/>/i, '<meta name="description" content="' + esc(page.description) + '" />')
+    .replace(/<link rel="canonical" href="[^"]*"\s*\/>/i, '<link rel="canonical" href="' + esc(canonical) + '" />')
+    .replace(/<meta property="og:type" content="[^"]*"\s*\/>/i, '<meta property="og:type" content="website" />')
+    .replace(/<meta property="og:title" content="[^"]*"\s*\/>/i, '<meta property="og:title" content="' + esc(page.title) + '" />')
+    .replace(/<meta property="og:description" content="[^"]*"\s*\/>/i, '<meta property="og:description" content="' + esc(page.description) + '" />')
+    .replace(/<meta property="og:url" content="[^"]*"\s*\/>/i, '<meta property="og:url" content="' + esc(canonical) + '" />')
+    .replace(/<meta name="twitter:title" content="[^"]*"\s*\/>/i, '<meta name="twitter:title" content="' + esc(page.title) + '" />')
+    .replace(/<meta name="twitter:description" content="[^"]*"\s*\/>/i, '<meta name="twitter:description" content="' + esc(page.description) + '" />')
+    .replace('</head>', '<script type="application/ld+json">' + JSON.stringify(pageSchema).replace(/</g, '\\u003c') + '</script>\n  </head>')
+    .replace(/<body>[\s\S]*?<\/body>/i,
       '<body><header style="max-width:900px;margin:28px auto;padding:0 20px"><a href="/">Danzo Marketplace Nigeria</a> · <a href="/about/">About</a> · <a href="/contact/">Contact</a></header><main style="max-width:900px;margin:24px auto 56px;padding:0 20px;font-family:system-ui,sans-serif;line-height:1.75;color:#202923"><h1>' + page.heading + '</h1>' + page.content + '</main><footer style="max-width:900px;margin:0 auto 40px;padding:0 20px"><a href="/">Visit Danzo Marketplace</a></footer></body>');
-  html = html.replace(/<script type="module"[^>]*><\\/script>/i, '');
+  html = html.replace(/<script type="module"[^>]*><\/script>/i, '');
   const relative = path.join('dist', page.path, 'index.html');
   await mkdir(path.dirname(relative), { recursive: true });
   await writeFile(relative, html);
