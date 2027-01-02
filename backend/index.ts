@@ -352,6 +352,12 @@ async function upload(file: any, path: string) {
     data.length > 6800000
   )
     throw new Error('Use a JPG, PNG or WebP image under 5MB.');
+  const bytes = Buffer.from(data, 'base64');
+  const isJpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const isPng = bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+  const isWebp = bytes.length > 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+  if (!(type === 'image/jpeg' && isJpeg) && !(type === 'image/png' && isPng) && !(type === 'image/webp' && isWebp))
+    throw new Error('The uploaded file does not match its declared image format.');
   const [ok] = await storage.write([
     { path, content: data, contentType: type },
   ]);
@@ -647,6 +653,19 @@ export const handler = router({
       const record = { id: reference, reference, userId: ctx.user!.userId, userEmail: ctx.user!.email, planType: 'waiver', listingId, amount: 0, amountKobo: 0, currency: 'NGN', paymentStatus: 'waiver_requested', approvalStatus: 'pending', createdAt: now() };
       await db.tx.add('listing_payments', [record]);
       await db.update('products', [{ id: listingId, record: { ...product, status: 'WaiverPending' } }]);
+      const [existingNotice] = await db.get<any>('admin_notifications', ['waiver:' + listingId], { consistent: true });
+      if (!existingNotice) {
+        await db.tx.add('admin_notifications', [{
+          id: 'waiver:' + listingId,
+          kind: 'waiver_request',
+          productId: listingId,
+          sellerId: ctx.user!.userId,
+          title: 'New listing-fee waiver request',
+          body: 'A seller requested a waiver for ' + clean(product.title, 120) + '.',
+          createdAt: now(),
+          read: false,
+        }]);
+      }
       return json({ ok: true });
     },
   ],
@@ -776,15 +795,20 @@ export const handler = router({
   'GET /api/products': [
     async ({ query }: any) => {
       await cleanupDemo();
-      const r = await db.list<any>('products', { limit: 100 });
+      const r = await db.list<any>('products', {
+        limit: 100,
+        ...(query.nextToken ? { nextToken: clean(query.nextToken, 4000) } : {}),
+      });
       const q = clean(query.q, 120).toLowerCase(),
         cat = clean(query.category, 80),
         loc = clean(query.location, 80),
         min = Number(query.min) || 0,
         max = Number(query.max) || Number.MAX_SAFE_INTEGER;
-      let items = r.items.filter(
+      const items = r.items.filter(
         (p: any) =>
           p.status === 'Live' &&
+          !p.isDemo &&
+          p.sellerId !== 'danzo-demo-seller' &&
           (!q || (p.title + ' ' + p.description).toLowerCase().includes(q)) &&
           (!cat || p.category === cat) &&
           (!loc || p.location === loc) &&
@@ -799,9 +823,23 @@ export const handler = router({
             : b.createdAt - a.createdAt
       );
       return json({
-        items: await Promise.all(items.slice(0, 60).map(viewProduct)),
+        items: await Promise.all(items.map(viewProduct)),
         count: items.length,
+        nextToken: r.nextToken || null,
       });
+    },
+  ],
+  'GET /api/seo/products': [
+    async ({ query }: any) => {
+      await cleanupDemo();
+      const r = await db.list<any>('products', {
+        limit: 100,
+        ...(query.nextToken ? { nextToken: clean(query.nextToken, 4000) } : {}),
+      });
+      const items = r.items
+        .filter((p: any) => p.status === 'Live' && !p.isDemo && p.sellerId !== 'danzo-demo-seller')
+        .map((p: any) => ({ id: p.id, title: p.title, description: p.description, price: p.price, category: p.category, condition: p.condition, location: p.location, sellerId: p.sellerId, status: p.status }));
+      return json({ items, count: items.length, nextToken: r.nextToken || null });
     },
   ],
   'GET /api/products/:id': [
