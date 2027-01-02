@@ -445,7 +445,11 @@ const adminRoutes = {
       if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid admin name and email.');
       if (password.length < 12) return fail('Admin passwords must be at least 12 characters.');
       if (!['Founder', 'Business Development', 'Social Media Advertiser', 'Listing Approver', 'Customer Care'].includes(role)) return fail('Choose a valid admin role.');
-      if (role === 'Founder' && session.adminId !== 'legacy-founder') return fail('A Founder account already exists.');
+      if (role === 'Founder') {
+        if (session.adminId !== 'legacy-founder') return fail('A Founder account already exists.');
+        const allAdmins = await db.list<any>('admin_accounts', { limit: 100 });
+        if (allAdmins.items.some((x: any) => x.role === 'Founder' && !x.disabled)) return fail('A Founder account already exists.');
+      }
       const id = sha(email), [existing] = await db.get<any>('admin_accounts', [id], { consistent: true });
       if (existing) return fail('An admin account already uses this email.');
       const record = { id, email, name, role, passwordHash: adminPasswordHash(password), disabled: false, createdAt: now(), createdBy: session.adminId };
