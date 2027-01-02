@@ -205,6 +205,9 @@ function App() {
     [report, setReport] = useState({ reason: 'Scam/fraud', note: '' }),
     [modal, setModal] = useState(false),
     [adminPass, setAdminPass] = useState(''),
+    [adminEmail, setAdminEmail] = useState(''),
+    [adminIdentity, setAdminIdentity] = useState<any>(null),
+    [adminAccountForm, setAdminAccountForm] = useState<any>({ name: '', email: '', password: '', role: 'Business Development' }),
     [adminToken, setAdminToken] = useState(
       sessionStorage.getItem('danzo_admin') || ''
     ),
@@ -727,6 +730,14 @@ function App() {
       const path =
         tab === 'dashboard'
           ? '/api/admin/dashboard'
+          : tab === 'accounts'
+            ? '/api/admin/accounts'
+            : tab === 'activity'
+              ? '/api/admin/activity'
+              : tab === 'campaigns'
+                ? '/api/admin/campaigns'
+                : tab === 'support'
+                  ? '/api/admin/support'
           : tab === 'settings'
             ? '/api/admin/settings'          : tab === 'payments'
             ? '/api/admin/payments'
@@ -752,8 +763,9 @@ function App() {
   const adminLogin = async () => {
     setLoading(true);
     try {
-      const d = await call('POST', '/api/admin/login', { password: adminPass });
+      const d = await call('POST', '/api/admin/login', { email: adminEmail, password: adminPass });
       sessionStorage.setItem('danzo_admin', d.token);
+      setAdminIdentity(d.admin || null);
       setAdminToken(d.token);
       notify('Admin access granted.');
       await loadAdmin('dashboard', d.token);
@@ -1711,12 +1723,12 @@ function App() {
                 <h1>Admin access</h1>
                 <p>Separate from normal buyer and seller accounts.</p>
                 <label>
-                  Admin password
-                  <input
-                    type="password"
-                    value={adminPass}
-                    onChange={e => setAdminPass(e.target.value)}
-                  />
+                  Admin email (leave blank only for the initial Founder setup)
+                  <input type="email" autoComplete="username" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} />
+                </label>
+                <label>
+                  Password
+                  <input type="password" autoComplete="current-password" value={adminPass} onChange={e => setAdminPass(e.target.value)} />
                 </label>
                 <button
                   className="primary full"
@@ -1741,24 +1753,51 @@ function App() {
                     Lock
                   </button>
                 </div>
+                <div className="admin-welcome">
+                  <div><span>WELCOME BACK</span><h2>{adminIdentity?.name || 'Danzo Admin'}</h2><small>{adminIdentity?.role || 'Admin'} · {adminIdentity?.email || 'Initial Founder setup'}</small></div>
+                </div>
                 <div className="tabs">
-                  {[
-                    'dashboard',
-                    'products',
-                    'payments',
-                    'reports',
-                    'users',
-                    'settings',
-                  ].map(t => (
-                    <button
-                      className={adminTab === t ? 'active' : ''}
-                      onClick={() => loadAdmin(t)}
-                    >
-                      {t}
-                    </button>
+                  {(adminIdentity?.role === 'Founder'
+                    ? ['dashboard','products','payments','reports','users','campaigns','support','accounts','activity','settings']
+                    : adminIdentity?.role === 'Business Development'
+                      ? ['dashboard','users']
+                      : adminIdentity?.role === 'Social Media Advertiser'
+                        ? ['dashboard','campaigns']
+                        : adminIdentity?.role === 'Listing Approver'
+                          ? ['dashboard','products']
+                          : ['dashboard','reports','support']
+                  ).map(t => (
+                    <button key={t} className={adminTab === t ? 'active' : ''} onClick={() => loadAdmin(t)}>{t}</button>
                   ))}
                 </div>
-                {adminTab === 'dashboard' ? (
+                {adminTab === 'accounts' ? (
+                  <div className="panel admin-accounts">
+                    <h2>Admin access management</h2>
+                    <p>Create each admin account here. Passwords are stored as salted password hashes, not readable text.</p>
+                    <div className="admin-form-grid">
+                      <label>Full name<input value={adminAccountForm.name} onChange={e=>setAdminAccountForm({...adminAccountForm,name:e.target.value})}/></label>
+                      <label>Email<input type="email" value={adminAccountForm.email} onChange={e=>setAdminAccountForm({...adminAccountForm,email:e.target.value})}/></label>
+                      <label>Initial password<input type="password" autoComplete="new-password" value={adminAccountForm.password} onChange={e=>setAdminAccountForm({...adminAccountForm,password:e.target.value})}/><small>At least 12 characters. Do not reuse a personal password.</small></label>
+                      <label>Role<select value={adminAccountForm.role} onChange={e=>setAdminAccountForm({...adminAccountForm,role:e.target.value})}>{['Founder','Business Development','Social Media Advertiser','Listing Approver','Customer Care'].map(x=><option key={x}>{x}</option>)}</select></label>
+                    </div>
+                    <button className="primary" disabled={!adminAccountForm.name.trim()||!adminAccountForm.email.trim()||adminAccountForm.password.length<12} onClick={async()=>{try{await adminCall('POST','/api/admin/accounts',adminAccountForm);setAdminAccountForm({name:'',email:'',password:'',role:'Business Development'});notify('Admin account created.');loadAdmin('accounts');}catch(e:any){notify(e.message);}}}>Create admin account</button>
+                    <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.name}</b><small>{a.email} · {a.role}</small><small>{a.disabled?'Disabled':'Active'} · Created {new Date(a.createdAt).toLocaleDateString('en-NG')}</small></div><button className="outline" onClick={async()=>{try{await adminCall('POST','/api/admin/accounts/'+a.id+'/disable');loadAdmin('accounts');}catch(e:any){notify(e.message);}}}>{a.disabled?'Enable':'Disable'}</button></article>)}</div>
+                  </div>
+                ) : adminTab === 'campaigns' ? (
+                  <div className="panel">
+                    <h2>Marketing campaigns</h2>
+                    <p>Track campaigns and their planned budgets. Actual ad-platform performance is not fabricated; connect ad accounts later to import spend, reach and conversions.</p>
+                    <div className="admin-form-grid">
+                      <label>Campaign name<input id="campaign-name"/></label><label>Channel<input id="campaign-channel" placeholder="Instagram, TikTok, WhatsApp…"/></label><label>Budget (₦)<input id="campaign-budget" type="number" min="0"/></label><label>Campaign link<input id="campaign-url" type="url"/></label>
+                    </div>
+                    <button className="primary" onClick={async()=>{try{await adminCall('POST','/api/admin/campaigns',{name:(document.getElementById('campaign-name') as HTMLInputElement).value,channel:(document.getElementById('campaign-channel') as HTMLInputElement).value,budget:Number((document.getElementById('campaign-budget') as HTMLInputElement).value||0),url:(document.getElementById('campaign-url') as HTMLInputElement).value});notify('Campaign saved.');loadAdmin('campaigns');}catch(e:any){notify(e.message);}}}>Save campaign</button>
+                    <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.name}</b><small>{a.channel} · Planned budget {money(a.budget)}</small>{a.url&&<a href={a.url} target="_blank" rel="noreferrer">Campaign link</a>}</div></article>)}</div>
+                  </div>
+                ) : adminTab === 'support' ? (
+                  <div className="my-list">{(adminData.items||[]).map((m:any)=><article className="my-item" key={m.id}><div><b>{m.subject}</b><small>{m.userName} · {m.userEmail} · {new Date(m.createdAt).toLocaleString('en-NG')}</small><p>{m.message}</p>{m.reply&&<small>Previous reply: {m.reply}</small>}</div><div><button className="outline" onClick={async()=>{const reply=prompt('Reply to customer:')||'';if(!reply.trim())return;try{await adminCall('POST','/api/admin/support/'+m.id+'/reply',{reply});notify('Reply sent.');loadAdmin('support');}catch(e:any){notify(e.message);}}}>Reply</button></div></article>)}</div>
+                ) : adminTab === 'activity' ? (
+                  <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.adminName} · {a.role}</b><small>{a.action} · {a.target} · {new Date(a.createdAt).toLocaleString('en-NG')}</small></div></article>)}</div>
+                ) : adminTab === 'dashboard' ? (
                   <>
                   <div className="stats">
                     {Object.entries(adminData)
