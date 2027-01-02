@@ -742,7 +742,9 @@ function App() {
               ? '/api/admin/activity'
               : tab === 'campaigns'
                 ? '/api/admin/campaigns'
-                : tab === 'support'
+                : tab === 'partnerships'
+                  ? '/api/admin/partnerships'
+                  : tab === 'support'
                   ? '/api/admin/support'
           : tab === 'settings'
             ? '/api/admin/settings'          : tab === 'payments'
@@ -1484,7 +1486,7 @@ function App() {
                   <button className="outline full" disabled={loading} onClick={() => startListingPayment('month')}>Pay for 1 month: ₦{Number(DANZO_CONFIG.MONTH_PRICE).toLocaleString('en-NG')} · Unlimited listings for 31 days</button>
                   <button className="outline full" disabled={loading} onClick={() => startListingPayment('sixmonth')}>Pay for 6 months: ₦{Number(DANZO_CONFIG.SIXMONTH_PRICE).toLocaleString('en-NG')} · Unlimited listings for 183 days</button>
                   <button className="outline full" disabled={loading} onClick={() => startListingPayment('listing')}>Pay for just this listing: ₦{(paymentDraftAmount || Math.ceil(Number(listing.price) * DANZO_CONFIG.PER_LISTING_PERCENT / 100)).toLocaleString('en-NG')}</button>
-                  <button className="outline full" disabled={loading} onClick={requestListingWaiver}>Request a waiver</button>
+                  {cfg.waiverEnabled !== false && <button className="outline full" disabled={loading} onClick={requestListingWaiver}>Request a waiver</button>}
                   <button className="link" onClick={() => { setPaymentDraftId(''); setResumePaymentUrl(''); nav('my'); }}>Cancel and keep draft</button>
                 </div>}
                 <p className="muted">
@@ -1823,6 +1825,32 @@ function App() {
                   <div className="my-list">{(adminData.items||[]).map((m:any)=><article className="my-item" key={m.id}><div><b>{m.subject}</b><small>{m.userName} · {m.userEmail} · {new Date(m.createdAt).toLocaleString('en-NG')}</small><p>{m.message}</p>{m.reply&&<small>Previous reply: {m.reply}</small>}</div><div><button className="outline" onClick={async()=>{const reply=prompt('Reply to customer:')||'';if(!reply.trim())return;try{await adminCall('POST','/api/admin/support/'+m.id+'/reply',{reply});notify('Reply sent.');loadAdmin('support');}catch(e:any){notify(e.message);}}}>Reply</button></div></article>)}</div>
                 ) : adminTab === 'activity' ? (
                   <div className="my-list">{(adminData.items||[]).map((a:any)=><article className="my-item" key={a.id}><div><b>{a.adminName} · {a.role}</b><small>{a.action} · {a.target} · {new Date(a.createdAt).toLocaleString('en-NG')}</small></div></article>)}</div>
+                ) : adminTab === 'settings' ? (
+                  <div className="panel">
+                    <h2>Marketplace settings</h2>
+                    <label>Listing fee percentage<input value="10%" readOnly /></label>
+                    <label>Bank name<input id="bank" defaultValue={adminData.bankName} /></label>
+                    <label>Bank account number<input id="banknumber" defaultValue={adminData.bankAccountNumber} /></label>
+                    <label>Bank account name<input id="bankname" defaultValue={adminData.bankAccountName} /></label>
+                    <label>Listing duration (days)<input id="duration" type="number" defaultValue={adminData.listingDurationDays} /></label>
+                    <label className="admin-toggle"><input id="waiverEnabled" type="checkbox" defaultChecked={adminData.waiverEnabled !== false}/> Show “Request a waiver” in seller payment options</label>
+                    <small>When switched off, the option is hidden and the backend rejects new waiver requests. Existing requests remain reviewable.</small>
+                    <button className="primary full" onClick={async () => {
+                      try {
+                        await adminCall('PUT', '/api/admin/settings', {
+                          bankName: (document.getElementById('bank') as HTMLInputElement).value,
+                          bankAccountNumber: (document.getElementById('banknumber') as HTMLInputElement).value,
+                          bankAccountName: (document.getElementById('bankname') as HTMLInputElement).value,
+                          listingDurationDays: Number((document.getElementById('duration') as HTMLInputElement).value),
+                          waiverEnabled: (document.getElementById('waiverEnabled') as HTMLInputElement).checked,
+                        });
+                        notify('Settings saved.');
+                        const next = await call('GET','/api/config');
+                        setCfg({ ...next, locations: [...NIGERIA_LGA_OPTIONS] });
+                        loadAdmin('settings');
+                      } catch (e:any) { notify(e.message); }
+                    }}>Save settings</button>
+                  </div>
                 ) : adminTab === 'dashboard' ? (
                   <>
                   <div className="stats">
