@@ -324,6 +324,7 @@ async function ensureGlobalSettings() {
     bankAccountNumber: C.BANK_ACCOUNT_NUMBER,
     bankAccountName: C.BANK_ACCOUNT_NAME,
     listingDurationDays: C.LISTING_DURATION_DAYS,
+    waiverEnabled: true,
     paymentSettingsVersion: 2,
   };
   if (!old) await db.tx.add('settings', [{ id: 'global', ...values }]);
@@ -597,6 +598,7 @@ const adminRoutes = {
         bankAccountNumber: s?.bankAccountNumber ?? C.BANK_ACCOUNT_NUMBER,
         bankAccountName: s?.bankAccountName ?? C.BANK_ACCOUNT_NAME,
         listingDurationDays: s?.listingDurationDays ?? C.LISTING_DURATION_DAYS,
+        waiverEnabled: s?.waiverEnabled !== false,
       });
     },
   ],
@@ -637,6 +639,7 @@ const adminRoutes = {
           bankAccountNumber: clean(b.bankAccountNumber, 30),
           bankAccountName: clean(b.bankAccountName, 100),
           listingDurationDays: Math.max(1, Math.min(365, Number(b.listingDurationDays) || C.LISTING_DURATION_DAYS)),
+          waiverEnabled: b.waiverEnabled !== false,
           paymentSettingsVersion: 2,
         };
       const [old] = await db.get<any>('settings', ['global']);
@@ -766,6 +769,8 @@ export const handler = router({
   'POST /api/payments/waiver': [
     requireFirebaseAuth,
     async (ctx: any) => {
+      const [settings] = await db.get<any>('settings', ['global'], { consistent: true });
+      if (settings?.waiverEnabled === false) return fail('Waiver requests are temporarily unavailable. Please choose a payment option.', 403);
       const listingId = clean(obj(ctx.body).listingId, 100);
       const [product] = await db.get<any>('products', [listingId], { consistent: true });
       if (!product || product.sellerId !== ctx.user!.userId || product.status !== 'Draft') return fail('Saved listing draft not found.', 404);
@@ -911,6 +916,7 @@ export const handler = router({
         bankAccountNumber: s?.bankAccountNumber ?? C.BANK_ACCOUNT_NUMBER,
         bankAccountName: s?.bankAccountName ?? C.BANK_ACCOUNT_NAME,
         listingDurationDays: s?.listingDurationDays ?? C.LISTING_DURATION_DAYS,
+        waiverEnabled: s?.waiverEnabled !== false,
       });
     },
   ],
