@@ -419,6 +419,13 @@ const adminRoutes = {
       return json({ token, admin: { name: identity.name, email: identity.email, role: identity.role } });
     },
   ],
+  'GET /api/admin/me': [
+    async (ctx: any) => {
+      const session = await admin(ctx);
+      if (!session) return fail('Admin session expired.', 401);
+      return json({ admin: { id: session.adminId, name: session.name, email: session.email || '', role: session.role } });
+    },
+  ],
   'GET /api/admin/accounts': [
     async (ctx: any) => {
       const session = await admin(ctx, ['Founder']);
@@ -468,15 +475,26 @@ const adminRoutes = {
       const live = p.items.filter(
         (x: any) => x.status === 'Live'
       );
+      const pending = p.items.filter((x: any) => x.status === 'Pending').length;
+      const openReports = r.items.filter((x: any) => x.status === 'Open').length;
+      const role = (await admin(ctx))?.role;
+      const common = { role, notifications: alerts.items.sort((a: any, b: any) => b.createdAt - a.createdAt).slice(0, 10) };
+      if (role === 'Listing Approver') return json({ ...common, pending, live: live.length, rejected: p.items.filter((x: any) => x.status === 'Rejected').length });
+      if (role === 'Customer Care') return json({ ...common, openReports, totalReports: r.items.length });
+      if (role === 'Social Media Advertiser') {
+        const campaigns = await db.list<any>('marketing_campaigns', { limit: 100 });
+        return json({ ...common, campaigns: campaigns.items.length, plannedBudget: campaigns.items.reduce((sum: number, x: any) => sum + Number(x.budget || 0), 0) });
+      }
+      if (role === 'Business Development') return json({ ...common, users: u.items.length, sellers: u.items.filter((x: any) => x.role === 'seller').length, buyers: u.items.filter((x: any) => x.role === 'buyer').length, live: live.length });
       return json({
+        ...common,
         users: u.items.length,
         sellers: u.items.filter((x: any) => x.role === 'seller').length,
         buyers: u.items.filter((x: any) => x.role === 'buyer').length,
         live: live.length,
-        pending: p.items.filter((x: any) => x.status === 'Pending').length,
-        reports: r.items.filter((x: any) => x.status === 'Open').length,
+        pending,
+        reports: openReports,
         feesCollected: p.items.reduce((sum: number, x: any) => sum + (['Live', 'Expired', 'Sold'].includes(x.status) ? Number(x.listingFeeAmount || 0) : 0), 0),
-        notifications: alerts.items.sort((a: any, b: any) => b.createdAt - a.createdAt).slice(0, 10),
       });
     },
   ],
@@ -649,6 +667,25 @@ const adminRoutes = {
         ]);
       else await db.tx.add('settings', [{ id: 'global', ...record }]);
       return json({ ok: true });
+    },
+  ],
+  'GET /api/admin/partnerships': [
+    async (ctx: any) => {
+      if (!(await admin(ctx, ['Founder', 'Business Development']))) return fail('Your admin role does not have access to partnerships.', 403);
+      const rows = await db.list<any>('business_partnerships', { limit: 100 });
+      return json({ items: rows.items.sort((a: any, b: any) => b.createdAt - a.createdAt) });
+    },
+  ],
+  'POST /api/admin/partnerships': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder', 'Business Development']);
+      if (!session) return fail('Your admin role does not have access to partnerships.', 403);
+      const b = obj(ctx.body), name = clean(b.name, 120), contact = clean(b.contact, 160), notes = clean(b.notes, 1000);
+      if (!name) return fail('Enter a partner or organisation name.');
+      const record = { id: uid(), name, contact, notes, status: clean(b.status, 40) || 'Prospect', createdAt: now(), createdBy: session.adminId };
+      await db.tx.add('business_partnerships', [record]);
+      await adminAudit(session, 'Added business partnership record', record.id);
+      return json({ ok: true, partnership: record });
     },
   ],
   'GET /api/admin/campaigns': [
