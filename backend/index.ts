@@ -7,7 +7,7 @@ import {
   secrets,
   notifications,
 } from '@appdeploy/sdk';
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { DANZO_CONFIG as C } from '../danzo.config.ts';
@@ -329,7 +329,7 @@ async function ensureGlobalSettings() {
   if (!old) await db.tx.add('settings', [{ id: 'global', ...values }]);
   else if (old.paymentSettingsVersion !== 2) await db.update('settings', [{ id: 'global', record: { ...old, ...values } }]);
 }
-async function admin(ctx: any) {
+async function admin(ctx: any, allowedRoles?: string[]) {
   const token = clean(
     ctx.event?.headers?.['x-admin-token'] ||
       ctx.event?.headers?.['X-Admin-Token'] ||
@@ -337,11 +337,28 @@ async function admin(ctx: any) {
       obj(ctx.body).adminToken,
     300
   );
-  if (!token) return false;
-  const [s] = await db.get<any>('admin_sessions', [sha(token)], {
-    consistent: true,
-  });
-  return !!s && s.expiresAt > now();
+  if (!token) return null;
+  const [s] = await db.get<any>('admin_sessions', [sha(token)], { consistent: true });
+  if (!s || s.expiresAt <= now()) return null;
+  const session = { ...s, role: s.role || 'Founder' };
+  if (allowedRoles && !allowedRoles.includes(session.role)) return null;
+  return session;
+}
+const adminPasswordHash = (password: string, salt = randomBytes(16).toString('hex')) =>
+  salt + ':' + scryptSync(password, salt, 64).toString('hex');
+const adminPasswordMatches = (password: string, stored: string) => {
+  const [salt, hash] = String(stored || '').split(':');
+  if (!salt || !hash) return false;
+  const actual = scryptSync(password, salt, 64);
+  const expected = Buffer.from(hash, 'hex');
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+};
+async function adminAudit(session: any, action: string, target = '') {
+  await db.tx.add('admin_activity', [{
+    id: uid(), adminId: session?.adminId || 'legacy-founder',
+    adminName: session?.name || 'Founder', role: session?.role || 'Founder',
+    action: clean(action, 160), target: clean(target, 160), createdAt: now(),
+  }]);
 }
 async function upload(file: any, path: string) {
   const data = clean(file?.data, 7000000),
@@ -377,26 +394,70 @@ async function rate(key: string, max: number, windowMs: number) {
 const adminRoutes = {
   'POST /api/admin/login': [
     async ({ body }: any) => {
-      const pass = clean(obj(body).password, 300);
-      if (!pass) return fail('Enter admin password.');
-      const names = await secrets.listSecretNames();
-      if (!names.includes(C.ADMIN_PASSWORD_SECRET))
-        return fail('ADMIN_PASSWORD has not been configured.', 503);
-      const expected = await secrets.readSecret(C.ADMIN_PASSWORD_SECRET),
-        a = Buffer.from(pass),
-        b = Buffer.from(expected);
-      if (a.length !== b.length || !timingSafeEqual(a, b))
-        return fail('Incorrect admin password.', 401);
+      const b = obj(body), email = clean(b.email, 160).toLowerCase(), pass = clean(b.password, 300);
+      if (!pass) return fail('Enter your password.');
+      let identity: any = null;
+      if (email) {
+        const [account] = await db.get<any>('admin_accounts', [sha(email)], { consistent: true });
+        if (!account || account.disabled || !adminPasswordMatches(pass, account.passwordHash))
+          return fail('Email or password is incorrect.', 401);
+        identity = { adminId: account.id, email: account.email, name: account.name, role: account.role };
+        await db.update('admin_accounts', [{ id: account.id, record: { ...account, lastLoginAt: now() } }]);
+      } else {
+        const names = await secrets.listSecretNames();
+        if (!names.includes(C.ADMIN_PASSWORD_SECRET)) return fail('Founder setup is not available. Enter the email and password of your admin account.', 503);
+        const expected = await secrets.readSecret(C.ADMIN_PASSWORD_SECRET), a = Buffer.from(pass), b2 = Buffer.from(expected);
+        if (a.length !== b2.length || !timingSafeEqual(a, b2)) return fail('Incorrect admin password.', 401);
+        const [founder] = await db.list<any>('admin_accounts', { limit: 100 });
+        if (founder.items.some((x: any) => x.role === 'Founder' && !x.disabled))
+          return fail('Founder account setup is complete. Sign in with your admin email and password.', 401);
+        identity = { adminId: 'legacy-founder', email: '', name: 'Founder', role: 'Founder', legacy: true };
+      }
       const token = randomBytes(32).toString('hex');
-      await db.tx.add('admin_sessions', [
-        { id: sha(token), expiresAt: now() + 43200000 },
-      ]);
-      return json({ token });
+      await db.tx.add('admin_sessions', [{ id: sha(token), ...identity, expiresAt: now() + 8 * 60 * 60 * 1000 }]);
+      return json({ token, admin: { name: identity.name, email: identity.email, role: identity.role } });
+    },
+  ],
+  'GET /api/admin/accounts': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder']);
+      if (!session) return fail('Founder access required.', 403);
+      const rows = await db.list<any>('admin_accounts', { limit: 100 });
+      return json({ items: rows.items.map((a: any) => ({ id: a.id, email: a.email, name: a.name, role: a.role, disabled: !!a.disabled, createdAt: a.createdAt, lastLoginAt: a.lastLoginAt || null })) });
+    },
+  ],
+  'POST /api/admin/accounts': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder']);
+      if (!session) return fail('Founder access required.', 403);
+      const b = obj(ctx.body), name = clean(b.name, 100), email = clean(b.email, 160).toLowerCase(), password = clean(b.password, 300), role = clean(b.role, 40);
+      if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid admin name and email.');
+      if (password.length < 12) return fail('Admin passwords must be at least 12 characters.');
+      if (!['Founder', 'Business Development', 'Social Media Advertiser', 'Listing Approver', 'Customer Care'].includes(role)) return fail('Choose a valid admin role.');
+      if (role === 'Founder' && session.adminId !== 'legacy-founder') return fail('A Founder account already exists.');
+      const id = sha(email), [existing] = await db.get<any>('admin_accounts', [id], { consistent: true });
+      if (existing) return fail('An admin account already uses this email.');
+      const record = { id, email, name, role, passwordHash: adminPasswordHash(password), disabled: false, createdAt: now(), createdBy: session.adminId };
+      const [saved] = await db.tx.add('admin_accounts', [record]);
+      if (!saved) return fail('Could not create the admin account.');
+      await adminAudit(session, 'Created admin account: ' + name + ' (' + role + ')', id);
+      return json({ ok: true, account: { id, email, name, role } });
+    },
+  ],
+  'POST /api/admin/accounts/:id/disable': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder']);
+      if (!session) return fail('Founder access required.', 403);
+      const [account] = await db.get<any>('admin_accounts', [ctx.params.id], { consistent: true });
+      if (!account) return fail('Admin account not found.', 404);
+      await db.update('admin_accounts', [{ id: account.id, record: { ...account, disabled: !account.disabled, updatedAt: now() } }]);
+      await adminAudit(session, (account.disabled ? 'Enabled' : 'Disabled') + ' admin account', account.id);
+      return json({ disabled: !account.disabled });
     },
   ],
   'GET /api/admin/dashboard': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Business Development', 'Social Media Advertiser', 'Listing Approver', 'Customer Care']))) return fail('Your admin role does not have access to this section.', 403);
       const [u, p, r, alerts] = await Promise.all([
         db.list<any>('users', { limit: 100 }),
         db.list<any>('products', { limit: 100 }),
@@ -420,7 +481,7 @@ const adminRoutes = {
   ],
   'GET /api/admin/products': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Listing Approver']))) return fail('Your admin role does not have access to this section.', 403);
       const r = await db.list<any>('products', { limit: 100 });
       return json({
         items: await Promise.all(
@@ -442,7 +503,7 @@ const adminRoutes = {
   ],
   'POST /api/admin/products/:id/review': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Listing Approver']))) return fail('Your admin role does not have access to this section.', 403);
       const [p] = await db.get<any>('products', [ctx.params.id]);
       if (!p) return fail('Listing not found.', 404);
       const b = obj(ctx.body);
@@ -465,7 +526,7 @@ const adminRoutes = {
   ],
   'DELETE /api/admin/products/:id': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Listing Approver']))) return fail('Your admin role does not have access to this section.', 403);
       const [p] = await db.get<any>('products', [ctx.params.id]);
       if (!p) return fail('Listing not found.', 404);
       await db.delete('products', [ctx.params.id]);
@@ -477,13 +538,13 @@ const adminRoutes = {
   ],
   'GET /api/admin/reports': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Customer Care']))) return fail('Your admin role does not have access to this section.', 403);
       return json(await db.list<any>('reports', { limit: 100 }));
     },
   ],
   'POST /api/admin/reports/:id/action': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Customer Care']))) return fail('Your admin role does not have access to this section.', 403);
       const [r] = await db.get<any>('reports', [ctx.params.id]);
       if (!r) return fail('Report not found.', 404);
       if (obj(ctx.body).action === 'remove') {
@@ -510,13 +571,13 @@ const adminRoutes = {
   ],
   'GET /api/admin/users': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder', 'Business Development']))) return fail('Your admin role does not have access to this section.', 403);
       return json(await db.list<any>('users', { limit: 100 }));
     },
   ],
   'POST /api/admin/users/:id/suspend': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder']))) return fail('Your admin role does not have access to this section.', 403);
       const [u] = await db.get<any>('users', [ctx.params.id]);
       if (!u) return fail('User not found.', 404);
       await db.update('users', [
@@ -527,7 +588,7 @@ const adminRoutes = {
   ],
   'GET /api/admin/settings': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder']))) return fail('Your admin role does not have access to this section.', 403);
       await ensureGlobalSettings();
       const [s] = await db.get<any>('settings', ['global']);
       return json({
@@ -547,6 +608,18 @@ const adminRoutes = {
       return json({ ok: true });
     },
   ],
+  'POST /api/support/messages': [
+    requireFirebaseAuth,
+    async (ctx: any) => {
+      const message = clean(obj(ctx.body).message, 2000);
+      if (message.length < 8) return fail('Please enter a little more detail.');
+      const user = await profile(ctx.user!.userId);
+      const record = { id: uid(), userId: ctx.user!.userId, userName: user?.name || 'Danzo user', userEmail: ctx.user!.email || user?.email || '', subject: clean(obj(ctx.body).subject, 120) || 'General enquiry', message, status: 'open', createdAt: now() };
+      await db.tx.add('support_messages', [record]);
+      await db.tx.add('admin_notifications', [{ id: 'support:' + record.id, kind: 'support_message', title: 'New customer message', body: record.subject + ' — ' + record.userName, createdAt: now(), read: false }]);
+      return json({ ok: true, id: record.id });
+    },
+  ],
   'GET /api/notifications': [
     requireFirebaseAuth,
     async (ctx: any) => {
@@ -556,7 +629,7 @@ const adminRoutes = {
   ],
   'PUT /api/admin/settings': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder']))) return fail('Your admin role does not have access to this section.', 403);
       const b = obj(ctx.body),
         record = {
           listingFeePercent: C.LISTING_FEE_PERCENT,
@@ -572,6 +645,55 @@ const adminRoutes = {
           { id: 'global', record: { ...old, ...record } },
         ]);
       else await db.tx.add('settings', [{ id: 'global', ...record }]);
+      return json({ ok: true });
+    },
+  ],
+  'GET /api/admin/campaigns': [
+    async (ctx: any) => {
+      if (!(await admin(ctx, ['Founder', 'Social Media Advertiser']))) return fail('Your admin role does not have access to campaigns.', 403);
+      const rows = await db.list<any>('marketing_campaigns', { limit: 100 });
+      return json({ items: rows.items.sort((a: any, b: any) => b.createdAt - a.createdAt) });
+    },
+  ],
+  'POST /api/admin/campaigns': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder', 'Social Media Advertiser']);
+      if (!session) return fail('Your admin role does not have access to campaigns.', 403);
+      const b = obj(ctx.body), name = clean(b.name, 120), channel = clean(b.channel, 60), url = clean(b.url, 500), budget = Number(b.budget || 0);
+      if (!name || !channel || !Number.isFinite(budget) || budget < 0) return fail('Enter a campaign name, channel and valid budget.');
+      const record = { id: uid(), name, channel, url, budget, status: clean(b.status, 20) || 'Planned', notes: clean(b.notes, 500), createdAt: now(), createdBy: session.adminId, createdByName: session.name };
+      await db.tx.add('marketing_campaigns', [record]);
+      await adminAudit(session, 'Created marketing campaign', record.id);
+      return json({ ok: true, campaign: record });
+    },
+  ],
+  'GET /api/admin/activity': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder']);
+      if (!session) return fail('Founder access required.', 403);
+      const rows = await db.list<any>('admin_activity', { limit: 100 });
+      return json({ items: rows.items.sort((a: any, b: any) => b.createdAt - a.createdAt) });
+    },
+  ],
+  'GET /api/admin/support': [
+    async (ctx: any) => {
+      if (!(await admin(ctx, ['Founder', 'Customer Care']))) return fail('Your admin role does not have access to support.', 403);
+      const rows = await db.list<any>('support_messages', { limit: 100 });
+      return json({ items: rows.items.sort((a: any, b: any) => b.createdAt - a.createdAt) });
+    },
+  ],
+  'POST /api/admin/support/:id/reply': [
+    async (ctx: any) => {
+      const session = await admin(ctx, ['Founder', 'Customer Care']);
+      if (!session) return fail('Your admin role does not have access to support.', 403);
+      const [message] = await db.get<any>('support_messages', [ctx.params.id], { consistent: true });
+      if (!message) return fail('Message not found.', 404);
+      const reply = clean(obj(ctx.body).reply, 2000);
+      if (!reply) return fail('Enter a reply.');
+      const updated = { ...message, reply, repliedAt: now(), repliedBy: session.name, status: 'replied' };
+      await db.update('support_messages', [{ id: message.id, record: updated }]);
+      await db.tx.add('user_notifications', [{ id: uid(), userId: message.userId, kind: 'support_reply', title: 'Danzo support replied', body: reply.slice(0, 240), createdAt: now(), read: false }]);
+      await adminAudit(session, 'Replied to customer support message', message.id);
       return json({ ok: true });
     },
   ],
@@ -725,7 +847,7 @@ export const handler = router({
   ],
   'GET /api/admin/payments': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder']))) return fail('Your admin role does not have access to this section.', 403);
       const rows = await db.list<any>('listing_payments', { limit: 100 });
       const items = await Promise.all(rows.items.sort((a: any, b: any) => b.createdAt - a.createdAt).map(async (p: any) => {
         const [owner, productRows] = await Promise.all([profile(p.userId), p.listingId ? db.get<any>('products', [p.listingId]) : Promise.resolve([null])]);
@@ -736,14 +858,14 @@ export const handler = router({
   ],
   'POST /api/admin/payments/:reference/recheck': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder']))) return fail('Your admin role does not have access to this section.', 403);
       try { return json({ payment: await verifyPaystackReference(clean(ctx.params.reference, 120)) }); }
       catch (e: any) { return fail(clean(e.message, 200), 400); }
     },
   ],
   'POST /api/admin/payments/:reference/action': [
     async (ctx: any) => {
-      if (!(await admin(ctx))) return fail('Admin session expired.', 401);
+      if (!(await admin(ctx, ['Founder']))) return fail('Your admin role does not have access to this section.', 403);
       const reference = clean(ctx.params.reference, 120), action = clean(obj(ctx.body).action, 20), payment = await getPayment(reference);
       if (!payment) return fail('Payment record not found.', 404);
       if (action === 'approve') {
