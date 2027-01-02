@@ -405,6 +405,9 @@ const adminRoutes = {
         identity = { adminId: account.id, email: account.email, name: account.name, role: account.role };
         await db.update('admin_accounts', [{ id: account.id, record: { ...account, lastLoginAt: now() } }]);
       } else {
+        const existingAdmins = await db.list<any>('admin_accounts', { limit: 100 });
+        if (existingAdmins.items.some((x: any) => x.role === 'Founder' && !x.disabled))
+          return fail('Founder account setup is complete. Sign in with your admin email and password.', 401);
         const names = await secrets.listSecretNames();
         if (!names.includes(C.ADMIN_PASSWORD_SECRET)) return fail('Founder setup is not available. Enter the email and password of your admin account.', 503);
         const expected = await secrets.readSecret(C.ADMIN_PASSWORD_SECRET), a = Buffer.from(pass), b2 = Buffer.from(expected);
